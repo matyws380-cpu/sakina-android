@@ -1,3 +1,4 @@
+
 name: Sakina Free Release
 
 on:
@@ -68,9 +69,45 @@ jobs:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
         run: |
           test -n "$KEYSTORE_BASE64"
+          echo "Encoded keystore length: ${#KEYSTORE_BASE64}"
+
           echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/sakina-upload.jks"
           chmod 600 "$RUNNER_TEMP/sakina-upload.jks"
+
           echo "KEYSTORE_PATH=$RUNNER_TEMP/sakina-upload.jks" >> "$GITHUB_ENV"
+
+      - name: Verify signing key
+        env:
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          EXPECTED="b6b371cd0609b141ae01089e873ef82f572d9db2cf91e4e9bc4cdb1a61b277f8"
+          ACTUAL=$(sha256sum "$RUNNER_TEMP/sakina-upload.jks" | awk '{print $1}')
+
+          if [ "$ACTUAL" != "$EXPECTED" ]; then
+            echo "ERROR: Keystore checksum mismatch"
+            exit 1
+          fi
+
+          echo "Keystore checksum verified"
+
+          keytool -list \
+            -keystore "$RUNNER_TEMP/sakina-upload.jks" \
+            -storepass "$STORE_PASSWORD" \
+            -alias upload >/dev/null
+
+          keytool -importkeystore \
+            -srckeystore "$RUNNER_TEMP/sakina-upload.jks" \
+            -srcstorepass "$STORE_PASSWORD" \
+            -srcalias upload \
+            -srckeypass "$KEY_PASSWORD" \
+            -destkeystore "$RUNNER_TEMP/verify.jks" \
+            -deststorepass "$STORE_PASSWORD" \
+            -destkeypass "$KEY_PASSWORD" \
+            -destalias verify \
+            -noprompt >/dev/null
+
+          echo "Signing key and passwords verified"
 
       - name: Build signed Release APK
         env:
@@ -79,7 +116,9 @@ jobs:
         run: |
           test -n "$STORE_PASSWORD"
           test -n "$KEY_PASSWORD"
+
           chmod +x ./gradlew
+
           ./gradlew --no-daemon :app:assembleRelease \
             -PSAKINA_VERSION_CODE=${{ steps.meta.outputs.code }} \
             -PSAKINA_VERSION_NAME=${{ steps.meta.outputs.version }}
@@ -96,6 +135,7 @@ jobs:
           test -n "$APK_SRC"
 
           mkdir -p dist
+
           APK_NAME="sakina-${TAG}.apk"
           cp "$APK_SRC" "dist/$APK_NAME"
 
@@ -103,7 +143,9 @@ jobs:
 
           python3 - "$VERSION" "$VCODE" "$TAG" "$SHA" "$NOTES" "$REPO" "$APK_NAME" <<'PY'
           import json, sys
+
           version, code, tag, sha, notes, repo, apk = sys.argv[1:8]
+
           data = {
               "versionCode": int(code),
               "versionName": version,
@@ -114,6 +156,7 @@ jobs:
               "mandatory": False,
               "releasePageUrl": f"https://github.com/{repo}/releases/tag/{tag}"
           }
+
           with open("dist/latest.json", "w", encoding="utf-8") as f:
               json.dump(data, f, ensure_ascii=False, indent=2)
           PY
