@@ -1,0 +1,79 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="360dp"
+    android:height="202dp"
+    android:viewportWidth="360"
+    android:viewportHeight="202">
+    <!-- Twilight Dawn Sky Backdrop -->
+    <path android:pathData="M0,0h360v202h-360z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="180"
+                android:startY="0"
+                android:endX="180"
+                android:endY="202"
+                android:type="linear">
+                <item android:offset="0.0" android:color="#1E352F" />
+                <item android:offset="0.55" android:color="#2E5449" />
+                <item android:offset="1.0" android:color="#D6A95D" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Distant Warm Sunbeam Opening -->
+    <path
+        android:pathData="M180,38 C142,38 112,72 112,118 L112,202 L248,202 L248,118 C248,72 218,38 180,38 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="180"
+                android:startY="40"
+                android:endX="180"
+                android:endY="202"
+                android:type="linear">
+                <item android:offset="0.0" android:color="#FFF3D2" />
+                <item android:offset="0.65" android:color="#E3BC74" />
+                <item android:offset="1.0" android:color="#8F6A34" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Distant Olive Hills Through Cave Opening -->
+    <path
+        android:fillColor="#B28C4D"
+        android:fillAlpha="0.55"
+        android:pathData="M108,158 Q145,134 185,152 Q218,166 254,144 L254,202 L108,202 Z" />
+    <path
+        android:fillColor="#6A5635"
+        android:fillAlpha="0.7"
+        android:pathData="M105,175 Q155,155 205,172 Q232,180 255,168 L255,202 L105,202 Z" />
+
+    <!-- Left & Right Rocky Limestone Cave Framing -->
+    <path
+        android:fillColor="#16231F"
+        android:pathData="M0,0 L165,0 Q138,34 126,64 Q108,108 116,158 L112,202 L0,202 Z" />
+    <path
+        android:fillColor="#1D2E28"
+        android:pathData="M0,0 L125,0 Q106,40 94,88 Q82,135 96,202 L0,202 Z" />
+    <path
+        android:fillColor="#16231F"
+        android:pathData="M360,0 L195,0 Q222,34 234,64 Q252,108 244,158 L248,202 L360,202 Z" />
+    <path
+        android:fillColor="#1D2E28"
+        android:pathData="M360,0 L235,0 Q254,40 266,88 Q278,135 264,202 L360,202 Z" />
+
+    <!-- Subtle Warm Ground Stone Terrace -->
+    <path
+        android:fillColor="#111B18"
+        android:pathData="M0,188 Q90,176 180,185 Q270,194 360,182 L360,202 L0,202 Z" />
+
+    <!-- Delicate Olive Branch Silhouette Foreground -->
+    <path
+        android:fillColor="#0E1714"
+        android:pathData="M38,202 Q58,158 92,136 Q74,160 58,202 Z" />
+    <path
+        android:fillColor="#263B34"
+        android:pathData="M74,148 C82,138 92,136 96,141 C90,149 81,153 74,148 Z" />
+    <path
+        android:fillColor="#263B34"
+        android:pathData="M56,166 C63,155 73,152 78,157 C72,165 62,170 56,166 Z" />
+</vector>

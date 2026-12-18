@@ -1,0 +1,44 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="360dp"
+    android:height="202dp"
+    android:viewportWidth="360"
+    android:viewportHeight="202">
+    <path android:pathData="M0,0h360v202h-360z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="180"
+                android:startY="0"
+                android:endX="180"
+                android:endY="202"
+                android:type="linear">
+                <item android:offset="0.0" android:color="#193347" />
+                <item android:offset="0.52" android:color="#496D7D" />
+                <item android:offset="0.82" android:color="#D6A989" />
+                <item android:offset="1.0" android:color="#F0CFA1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Soft Dawn Halo -->
+    <path
+        android:fillColor="#FFE5B8"
+        android:fillAlpha="0.28"
+        android:pathData="M180,145 m-72,0 a72,72 0 1,0 144,0 a72,72 0 1,0 -144,0" />
+    <path
+        android:fillColor="#FFF1D4"
+        android:fillAlpha="0.45"
+        android:pathData="M180,145 m-36,0 a36,36 0 1,0 72,0 a36,36 0 1,0 -72,0" />
+
+    <!-- Layered Quiet Mountain Ridges -->
+    <path
+        android:fillColor="#2D4A59"
+        android:fillAlpha="0.7"
+        android:pathData="M0,138 Q68,108 140,130 Q215,152 292,122 Q330,108 360,126 L360,202 L0,202 Z" />
+    <path
+        android:fillColor="#1E3642"
+        android:pathData="M0,158 Q95,134 185,155 Q275,176 360,145 L360,202 L0,202 Z" />
+    <path
+        android:fillColor="#13252E"
+        android:pathData="M0,178 Q120,164 240,176 Q300,182 360,170 L360,202 L0,202 Z" />
+</vector>

@@ -1,0 +1,122 @@
+<resources>
+    <string name="app_name">سكينة</string>
+
+    <!-- Navigation -->
+    <string name="nav_prayers">الرئيسية</string>
+    <string name="nav_quran">المصحف</string>
+    <string name="nav_library">المكتبة</string>
+    <string name="nav_radio">الإذاعات</string>
+    <string name="nav_azkar">الأذكار</string>
+    <string name="nav_tasbih">السبحة</string>
+    <string name="nav_qibla">القبلة</string>
+    <string name="nav_khushu">المزيد</string>
+
+    <!-- Prayers & Home -->
+    <string name="hero_banner_desc">مئذنة وقوس أندلسي وقت الفجر</string>
+    <string name="next_prayer_label">الصلاة القادمة</string>
+    <string name="remaining_time_prefix">متبقي</string>
+    <string name="daily_ayah_title">آية وتدبّر اليوم</string>
+    <string name="quick_actions_title">وصول سريع</string>
+    <string name="todays_prayers_title">مواقيت الصلاة اليوم</string>
+    <string name="detect_gps_location">تحديد موقعي تلقائياً</string>
+    <string name="change_city">تغيير المدينة</string>
+    <string name="select_city_title">اختر المدينة</string>
+    <string name="location_permission_denied">تم رفض إذن الموقع، يمكنك اختيار مدينتك يدوياً</string>
+    <string name="location_updated">تم تحديث الموقع بنجاح</string>
+    <string name="location_unavailable">تعذر تحديد الموقع حالياً، يتم استخدام المدينة المختارة</string>
+
+    <!-- Prayer Names -->
+    <string name="prayer_fajr">الفجر</string>
+    <string name="prayer_sunrise">الشروق</string>
+    <string name="prayer_dhuhr">الظهر</string>
+    <string name="prayer_asr">العصر</string>
+    <string name="prayer_maghrib">المغرب</string>
+    <string name="prayer_isha">العشاء</string>
+
+    <!-- Quran Mushaf -->
+    <string name="quran_screen_title">المصحف الشريف</string>
+    <string name="search_surah_hint">ابحث باسم السورة أو رقمها...</string>
+    <string name="riwayah_label">الرواية</string>
+    <string name="khatma_progress_title">متابعة الختمة</string>
+    <string name="continue_reading">متابعة القراءة</string>
+    <string name="mark_surah_read">إتمام السورة</string>
+    <string name="surah_completed_badge">مقروءة</string>
+    <string name="listen_surah">استماع للسورة</string>
+    <string name="select_reciter_label">القارئ</string>
+    <string name="loading_surah">جاري تحميل السورة...</string>
+    <string name="retry_load">إعادة المحاولة</string>
+    <string name="surah_load_error">تعذر تحميل نص السورة، تأكد من الاتصال بالإنترنت</string>
+    <string name="bismillah_header">بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ</string>
+
+    <!-- Live Radio & Reciters -->
+    <string name="radio_screen_title">إذاعات القرآن والقراء</string>
+    <string name="tab_live_radios">إذاعات مباشرة</string>
+    <string name="tab_reciters">تلاوات القراء</string>
+    <string name="search_radio_hint">ابحث عن إذاعة أو قارئ...</string>
+    <string name="live_badge">مباشر</string>
+    <string name="loading_audio_list">جاري تحميل الإذاعات والقراء...</string>
+    <string name="mini_player_pause">إيقاف مؤقت</string>
+    <string name="mini_player_play">تشغيل</string>
+    <string name="mini_player_stop">إيقاف</string>
+
+    <!-- Azkar & Tasbih -->
+    <string name="azkar_screen_title">الأذكار والسبحة</string>
+    <string name="segment_azkar">الأذكار</string>
+    <string name="segment_tasbih">السبحة</string>
+    <string name="search_azkar_hint">ابحث في الأذكار أو السور...</string>
+    <string name="empty_search_title">لا توجد نتائج مطابقة</string>
+    <string name="empty_search_subtitle">جرّب البحث بكلمة أخرى أو تصفّح الأقسام</string>
+    <string name="reset_progress">إعادة ضبط</string>
+    <string name="share_dhikr">مشاركة</string>
+    <string name="completed_label">تم بحمد الله</string>
+    <string name="tap_to_count">اضغط للعد</string>
+    <string name="back_button_desc">رجوع</string>
+    <string name="font_size_label">حجم الخط</string>
+
+    <string name="tasbih_screen_title">السبحة الإلكترونية</string>
+    <string name="tasbih_total_lifetime">إجمالي التسبيحات</string>
+    <string name="tasbih_cycles">الدورات</string>
+    <string name="tasbih_target_label">الهدف</string>
+    <string name="tasbih_open_target">مفتوح</string>
+    <string name="tasbih_reset">تصفير</string>
+    <string name="tasbih_add_custom">ذكر مخصص</string>
+    <string name="tasbih_custom_hint">اكتب الذكر هنا...</string>
+    <string name="tasbih_save">حفظ</string>
+    <string name="tasbih_cancel">إلغاء</string>
+
+    <!-- Khushu Focus Blocker, Qibla & Settings -->
+    <string name="khushu_screen_title">الخشوع والقبلة</string>
+    <string name="segment_focus_lock">قفل الملهيات</string>
+    <string name="segment_qibla_settings">القبلة والإعدادات</string>
+    <string name="khushu_card_title">وضع الخشوع وحجب التطبيقات</string>
+    <string name="khushu_card_desc">يقفل التطبيقات الملهية مؤقتاً أثناء الصلاة أو ورد القرآن، ويعيدك لذكر الله.</string>
+    <string name="khushu_start_session">بدء جلسة الخشوع</string>
+    <string name="khushu_stop_session">إنهاء الجلسة الآن</string>
+    <string name="khushu_active_status">وضع الخشوع مفعّل الآن</string>
+    <string name="khushu_duration_label">مدة الجلسة</string>
+    <string name="khushu_permissions_title">الأذونات المطلوبة لقفل التطبيقات</string>
+    <string name="khushu_usage_perm">إذن مراقبة التطبيقات</string>
+    <string name="khushu_overlay_perm">إذن الظهور فوق التطبيقات</string>
+    <string name="khushu_grant_btn">تفعيل</string>
+    <string name="khushu_granted_badge">مفعّل</string>
+    <string name="khushu_apps_title">التطبيقات المحجوبة أثناء الجلسة</string>
+    <string name="khushu_lock_headline">أقبل على صلاتك وقرآنك</string>
+    <string name="khushu_lock_subtext">التطبيقات مقفلة تلقائياً في وقت الصلاة؛ لفتحها قبل انتهاء الوقت صوّر المصحف الشريف أو المصلّية.</string>
+    <string name="khushu_back_to_sakina">الدخول إلى سكينة (المصحف والأذكار)</string>
+
+    <string name="qibla_screen_title">اتجاه القبلة والإعدادات</string>
+    <string name="qibla_art_desc">زخرفة بوصلة القبلة</string>
+    <string name="qibla_angle_label">زاوية القبلة من الشمال</string>
+    <string name="qibla_aligned_message">أنت الآن باتجاه القبلة تماماً</string>
+    <string name="qibla_turn_hint">حرّك الهاتف أفقياً لمحاذاة السهم الذهبي</string>
+    <string name="qibla_no_sensor">مستشعر البوصلة غير متوفر على هذا الجهاز، يمكنك الاستعانة بالزاوية الموضحة</string>
+    <string name="settings_section_title">إعدادات التطبيق</string>
+    <string name="calculation_method_label">طريقة الحساب</string>
+    <string name="theme_mode_label">المظهر</string>
+    <string name="theme_system">النظام</string>
+    <string name="theme_light">نهاري</string>
+    <string name="theme_dark">ليلي</string>
+    <string name="haptic_feedback_label">الاهتزاز عند التسبيح والعد</string>
+    <string name="widget_all_prayers_desc">شريط مواقيت الصلوات الخمس لليوم</string>
+    <string name="widget_quick_tasbih_desc">السبحة السريعة للعد المباشر من الشاشة الرئيسية</string>
+</resources>

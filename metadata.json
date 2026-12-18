@@ -1,0 +1,6 @@
+{
+  "name": "سكينة",
+  "description": "رفيقك اليومي لمواقيت الصلاة، الأذكار، السبحة الإلكترونية، واتجاه القبلة.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

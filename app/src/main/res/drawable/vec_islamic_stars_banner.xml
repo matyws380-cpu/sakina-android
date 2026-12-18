@@ -1,0 +1,47 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="360dp"
+    android:height="180dp"
+    android:viewportWidth="360"
+    android:viewportHeight="180">
+    <path android:pathData="M0,0h360v180h-360z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="180"
+                android:startY="0"
+                android:endX="180"
+                android:endY="180"
+                android:type="linear">
+                <item android:offset="0.0" android:color="#101A2C" />
+                <item android:offset="0.6" android:color="#1C2E4A" />
+                <item android:offset="1.0" android:color="#2E476C" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Subtle Geometric Eight-Point Star Motifs -->
+    <path
+        android:strokeColor="#C9A24D"
+        android:strokeAlpha="0.30"
+        android:strokeWidth="1.2"
+        android:pathData="M180,45 L208,73 L180,101 L152,73 Z" />
+    <path
+        android:strokeColor="#C9A24D"
+        android:strokeAlpha="0.30"
+        android:strokeWidth="1.2"
+        android:pathData="M160,53 L200,53 L200,93 L160,93 Z" />
+    <!-- Delicate Crescent -->
+    <path
+        android:fillColor="#F0D48A"
+        android:fillAlpha="0.92"
+        android:pathData="M186,62 A13,13 0 1,0 186,86 A10,10 0 1,1 186,62 Z" />
+    <!-- Star Dots -->
+    <path android:fillColor="#F5E1A4" android:fillAlpha="0.7" android:pathData="M78,42 m-2,0 a2,2 0 1,0 4,0 a2,2 0 1,0 -4,0" />
+    <path android:fillColor="#F5E1A4" android:fillAlpha="0.55" android:pathData="M114,28 m-1.5,0 a1.5,1.5 0 1,0 3,0 a1.5,1.5 0 1,0 -3,0" />
+    <path android:fillColor="#F5E1A4" android:fillAlpha="0.8" android:pathData="M245,36 m-2,0 a2,2 0 1,0 4,0 a2,2 0 1,0 -4,0" />
+    <path android:fillColor="#F5E1A4" android:fillAlpha="0.5" android:pathData="M286,58 m-1.5,0 a1.5,1.5 0 1,0 3,0 a1.5,1.5 0 1,0 -3,0" />
+    <!-- Architectural Arch Silhouette at Bottom -->
+    <path
+        android:fillColor="#0B121F"
+        android:fillAlpha="0.75"
+        android:pathData="M0,180 L0,144 L90,144 C105,124 125,116 144,144 L216,144 C235,116 255,124 270,144 L360,144 L360,180 Z" />
+</vector>

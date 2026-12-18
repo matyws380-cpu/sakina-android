@@ -1,0 +1,48 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="360dp"
+    android:height="180dp"
+    android:viewportWidth="360"
+    android:viewportHeight="180">
+    <path android:pathData="M0,0h360v180h-360z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="0"
+                android:startY="0"
+                android:endX="360"
+                android:endY="180"
+                android:type="linear">
+                <item android:offset="0.0" android:color="#0C2E24" />
+                <item android:offset="0.6" android:color="#154A3A" />
+                <item android:offset="1.0" android:color="#1F624D" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Concentric Resonance Rings -->
+    <path
+        android:strokeColor="#C9A24D"
+        android:strokeAlpha="0.22"
+        android:strokeWidth="1.5"
+        android:pathData="M180,90 m-78,0 a78,78 0 1,0 156,0 a78,78 0 1,0 -156,0" />
+    <path
+        android:strokeColor="#C9A24D"
+        android:strokeAlpha="0.35"
+        android:strokeWidth="1.5"
+        android:pathData="M180,90 m-54,0 a54,54 0 1,0 108,0 a54,54 0 1,0 -108,0" />
+    <path
+        android:strokeColor="#E8CA7A"
+        android:strokeAlpha="0.55"
+        android:strokeWidth="1.5"
+        android:pathData="M180,90 m-30,0 a30,30 0 1,0 60,0 a30,30 0 1,0 -60,0" />
+    <!-- Acoustic Vertical Bars -->
+    <path
+        android:strokeColor="#E8CA7A"
+        android:strokeWidth="3"
+        android:strokeLineCap="round"
+        android:pathData="M72,96 L72,84 M90,104 L90,76 M108,112 L108,68 M126,102 L126,78 M234,102 L234,78 M252,112 L252,68 M270,104 L270,76 M288,96 L288,84" />
+    <!-- Center Arch Motif -->
+    <path
+        android:fillColor="#D4AE57"
+        android:fillAlpha="0.88"
+        android:pathData="M180,72 C171,72 164,80 164,90 L164,104 L196,104 L196,90 C196,80 189,72 180,72 Z" />
+</vector>
