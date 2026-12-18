@@ -72,6 +72,34 @@ jobs:
           chmod 600 "$RUNNER_TEMP/sakina-upload.jks"
           echo "KEYSTORE_PATH=$RUNNER_TEMP/sakina-upload.jks" >> "$GITHUB_ENV"
 
+      - name: Verify signing key
+        env:
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          EXPECTED="b6b371cd0609b141ae01089e873ef82f572d9db2cf91e4e9bc4cdb1a61b277f8"
+          ACTUAL=$(sha256sum "$RUNNER_TEMP/sakina-upload.jks" | awk '{print $1}')
+          test "$ACTUAL" = "$EXPECTED"
+          echo "Keystore checksum verified"
+
+          keytool -list \
+            -keystore "$RUNNER_TEMP/sakina-upload.jks" \
+            -storepass "$STORE_PASSWORD" \
+            -alias upload >/dev/null
+
+          keytool -importkeystore \
+            -srckeystore "$RUNNER_TEMP/sakina-upload.jks" \
+            -srcstorepass "$STORE_PASSWORD" \
+            -srcalias upload \
+            -srckeypass "$KEY_PASSWORD" \
+            -destkeystore "$RUNNER_TEMP/verify.jks" \
+            -deststorepass "$STORE_PASSWORD" \
+            -destkeypass "$KEY_PASSWORD" \
+            -destalias verify \
+            -noprompt >/dev/null
+
+          echo "Signing key and passwords verified"
+
       - name: Build signed Release APK
         env:
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
