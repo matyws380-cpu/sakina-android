@@ -1581,3 +1581,4 @@ private fun FridayAlKahfCard(onOpenKahf: () -> Unit) {
     }
   }
 }
+

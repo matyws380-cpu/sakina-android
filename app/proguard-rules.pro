@@ -24,3 +24,4 @@
 -keepclassmembers class * {
     @com.squareup.moshi.Json <fields>;
 }
+

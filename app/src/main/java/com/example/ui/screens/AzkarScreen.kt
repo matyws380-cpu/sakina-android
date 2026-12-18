@@ -444,10 +444,11 @@ private fun AzkarCategoriesListView(
                   speakingDhikrId = null
                 } else {
                   speakingDhikrId = item.id
-                  SakinaSpeechPlayer.speakArabicGentle(
+                  SakinaSpeechPlayer.speakDhikrHuman(
                     context = context,
+                    dhikrId = item.id,
                     text = item.text,
-                    maxDurationMs = 24_000L,
+                    maxDurationMs = 60_000L,
                     onFinished = {
                       if (speakingDhikrId == item.id) speakingDhikrId = null
                     },
@@ -844,10 +845,11 @@ private fun AzkarCategoryDetailView(
                 speakingDhikrId = null
               } else {
                 speakingDhikrId = item.id
-                SakinaSpeechPlayer.speakArabicGentle(
+                SakinaSpeechPlayer.speakDhikrHuman(
                   context = context,
+                  dhikrId = item.id,
                   text = item.text,
-                  maxDurationMs = 24_000L,
+                  maxDurationMs = 60_000L,
                   onFinished = {
                     if (speakingDhikrId == item.id) speakingDhikrId = null
                   },

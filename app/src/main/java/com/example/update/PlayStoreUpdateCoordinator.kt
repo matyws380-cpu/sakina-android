@@ -72,6 +72,11 @@ class SakinaUpdateCoordinator : AppUpdateCoordinator {
     if (!BuildConfig.ENABLE_SELF_APK_UPDATER) {
       return openUpdateReleasePage(context, BuildConfig.UPDATE_RELEASES_PAGE_URL)
     }
+    val compatCheck = ApkIntegrityVerifier.verifyApkCompatibility(context, verifiedApkFile)
+    if (compatCheck.isFailure) {
+      verifiedApkFile.delete()
+      return false
+    }
     if (!canRequestPackageInstalls(context)) {
       openUnknownSourcesSettings(context)
       return false

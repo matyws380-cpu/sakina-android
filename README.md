@@ -1,22 +1,75 @@
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://ai.google.dev/static/site-assets/images/share-ais-513315318.png" />
-</div>
+# سكينة | SAKINA — التطبيق الإسلامي المتكامل
 
-# Run and deploy your AI Studio app
+تطبيق أندرويد إسلامي متكامل مبني بلغة **Kotlin** وواجهة **Jetpack Compose (Material 3)** بهوية **Royal Islamic Editorial** وباتجاه عربي أصيل (`RTL`)، يجمع بين المصحف الشريف، مواقيت الصلاة والأذان، الأذكار والسبحة، المكتبة الإسلامية، وضع الخشوع، والتحديثات الآمنة داخل التطبيق.
 
-This contains everything you need to run your app locally.
+---
 
-View your app in AI Studio: https://ai.studio/apps/38a0a1e9-8927-4dc2-86d7-e42b3ad6487d
+## المواصفات التقنية (Technical Specifications)
 
-## Run Locally
+| البند | القيمة المعتمدة |
+|---|---|
+| `applicationId` | `com.aistudio.sakina.qmzrkt` |
+| `namespace` | `com.example` |
+| `minSdk` / `targetSdk` | `24` / `36` |
+| `compileSdk` | `36.1` |
+| Android Gradle Plugin | `9.1.1` |
+| Kotlin | `2.4.21` |
+| الواجهة | Jetpack Compose (`2024.09.00`) + Material 3 |
+| الصوتيات | Media3 ExoPlayer & MediaSessionService (`1.11.1`) |
+| الشبكة والتخزين | Retrofit `2.12.0` + OkHttp + Moshi `1.15.2` + DataStore Preferences `1.1.7` |
+| خدمات السحابة | Firebase BOM `35.1.0` (`Firebase.ai` + App Check) |
 
-**Prerequisites:**  [Android Studio](https://developer.android.com/studio)
+---
 
+## المزايا الرئيسية (Core Features)
 
-1. Open Android Studio
-2. Select **Open** and choose the directory containing this project
-3. Allow Android Studio to fix any incompatibilities as it imports the project.
-4. Create a file named `.env` in the project directory and set `GEMINI_API_KEY` in that file to your Gemini API key (see `.env.example` for an example)
-5. Remove this line from the app's `build.gradle.kts` file: `signingConfig = signingConfigs.getByName("debugConfig")`
-6. Run the app on an emulator or physical device
-7. If you have already published your app in AI Studio, please [request upload key reset](https://support.google.com/googleplay/android-developer/answer/9842756#zippy=%2Crequest-an-upload-key-reset) in Google Play Console.
+### 1. المصحف الشريف والتلاوة التفاعلية
+- **مصحف كامل بدون إنترنت:** برواية حفص مع دعم الروايات الأخرى (ورش، قالون) والتخزين التلقائي محلياً.
+- **صفحات مصحف المدينة (604 صفحة):** تنقل RTL بالسحب (`HorizontalPager`) أو القراءة آية بآية، مع 5 سمات ورقية (`PARCHMENT`, `MIDNIGHT`, `IVORY`, `EMERALD`, `OLED`) وألوان التجويد.
+- **التظليل والتتبع التلقائي للآيات أثناء التلاوة (`ayat_timing`):** مزامنة موضع القراءة والصفحة لحظياً مع مشغل ExoPlayer عبر واجهة توقيت الآيات (`MP3Quran v3`) مع ذاكرة قرصية محلية وإسناد زمني متناسب ذكي كبديل أوفلاين.
+- **بحث داخل السورة وبحث القراء:** نافذة بحث فوري داخل السورة باللفظ أو برقم الآية (مع الانتقال المباشر وتظليل الآية)، وفلترة حية للقراء والروايات داخل قائمة اختيار القارئ.
+- **التفسير والترجمة والحفظ:** التفسير الميسر أوفلاين + تفاسير وترجمات متعددة، ملاحظات وتدبرات، علامات الحفظ، وتكرار نطاق آيات التلقين وتحميل السور أوفلاين.
+
+### 2. مواقيت الصلاة والأذان والقبلة
+- حساب دقيق للمواقيت مع اختيار المدينة أو GPS وتعديل الفروق والهيئات الفقهية.
+- منبهات أذان دقيقة (`Exact Alarms`) وإقامة وصلاة الفجر، وإعادة جدولة تلقائية عبر `BootAndTimeChangeReceiver` بعد إعادة التشغيل أو تغيير المنطقة الزمنية.
+- تعدد أصوات المؤذنين مع إمكانية الحفظ أوفلاين، وبوصلة القبلة وتقويم العبادات وقضاء الفوائت.
+
+### 3. الأذكار والسبحة والصوت البشري
+- أذكار الصباح والمساء والنوم والصلاة، الرقية الشرعية، وأسماء الله الحسنى مع عداد ذكي ومشاركة بطاقات دعوية.
+- **صوت عربي بشري للأذكار والصلوات:** تشغيل تسجيل بشري مدمج للصلوات عند فتح التطبيق (`R.raw.salawat_human`) وتشغيل تلاوات وأذكار بشرية مسجلة مع التخزين المؤقت المحلي (`filesDir/azkar_audio/`) وتراجع مرن إلى النطق الصوتي عند انقطاع الإنترنت لأول مرة.
+- الذكر العائم (`FloatingDhikrOverlayService`) و4 ويدجات للشاشة الرئيسية.
+
+### 4. المكتبة الإسلامية ووضع الخشوع
+- كتب الحديث الستة ومختارات أوفلاين (النووية، القدسية، رياض الصالحين، بلوغ المرام، الأدب المفرد).
+- السيرة وقصص الأنبياء والصحابة، الفقه والفتاوى، ركن الطفل، الحج والعمرة، الاختبارات الإسلامية، الأخبار الدينية، والإذاعات المباشرة.
+- معبّر الرؤى أوفلاين + تحليل دلالي معزز عبر `Firebase AI Logic`.
+- وضع الخشوع (`KhushuFocusService` / `KhushuLockActivity`) لحماية وقت العبادة، مع النسخ الاحتياطي والاستعادة بصيغة JSON وإدارة المساحة التخزينية.
+
+---
+
+## نظام التحديثات الآمن داخل التطبيق (In-App Updates & CI/CD)
+
+- يدعم التطبيق التحديث المباشر عبر مستودع GitHub (`https://github.com/matyws380-cpu/sakina-android`):
+  - **Manifest URL:** `https://github.com/matyws380-cpu/sakina-android/releases/latest/download/latest.json`
+- **التحقق الصارم قبل التثبيت (`ApkIntegrityVerifier`, `SakinaUpdateManager`, `SakinaUpdateCoordinator`):**
+  1. إلزامية وجود بصمة `sha256` صالحة من 64 حرفاً سداسي عشري ومطابقة الملف المُنزَّل بالكامل قبل الترقية من `.part` إلى `.apk`.
+  2. التحقق عبر `PackageManager.getPackageArchiveInfo` من تطابق `packageName`، وعدم التراجع في `versionCode`، وتطابق بصمة شهادة التوقيع (`signingInfo`) مع التطبيق المثبّت حالياً.
+  3. دعم إلغاء التنزيل مع التنظيف الفوري للملفات المؤقتة واستعادة الحالة.
+  4. توجيه ذكي لإذن التثبيت من مصادر غير معروفة على Android 8+ واستئناف التثبيت تلقائياً عند العودة (`ON_RESUME`).
+- **بناء الإصدار عبر GitHub Actions (`.github/workflows/free-release.yml`):**
+  - يتحقق خط العمل من وجود أسرار التوقيع (`KEYSTORE_BASE64`, `STORE_PASSWORD`, `KEY_PASSWORD`) في GitHub Secrets، ويفشل مبكراً إذا كانت مفقودة بدلاً من إنتاج APK غير موقّع.
+  - يبني `:app:assembleRelease` الموقّع، ويُنتج `dist/latest.json` متضمناً `sha256` و`fileSizeBytes`، وينظف ملف المفتاح المؤقت دائماً بعد الانتهاء.
+
+> **ملاحظة أمنية:** لا تُحفظ أي كلمات مرور أو مفاتيح توقيع أو مفاتيح API داخل الشيفرة المصدرية أو مستودع Git. تُدار الأسرار في **GitHub Repository Secrets** و**Secrets Panel في AI Studio** فقط.
+
+---
+
+## الملفات التوثيقية المرجعية
+
+- [`DEVELOPMENT_AUDIT.md`](./DEVELOPMENT_AUDIT.md) — سجل التدقيق الهندسي والتحديثات المنفذة
+- [`DESIGN_SYSTEM.md`](./DESIGN_SYSTEM.md) — نظام الألوان والخطوط والهوية البصرية
+- [`ISLAMIC_CONTENT_SOURCES.md`](./ISLAMIC_CONTENT_SOURCES.md) — توثيق المصادر الشرعية والبيانات الإسلامية
+- [`RELEASE_SIGNING_AND_UPDATES.md`](./RELEASE_SIGNING_AND_UPDATES.md) — دليل توقيع الإصدارات وتنسيق `latest.json`
+- [`PRIVACY_POLICY.md`](./PRIVACY_POLICY.md) — سياسة الخصوصية والأذونات
+- [`CHANGELOG.md`](./CHANGELOG.md) — سجل التغييرات

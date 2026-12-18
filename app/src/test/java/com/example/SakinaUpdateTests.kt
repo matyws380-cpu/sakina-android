@@ -172,7 +172,7 @@ class SakinaUpdateTests {
   }
 
   @Test
-  fun parseManifestJson_allowsGitHubReleaseWithoutManualShaInBody() {
+  fun parseManifestJson_gitHubReleaseWithoutShaIsRejectedByStrictShaValidator() {
     val raw =
       """
       {
@@ -182,6 +182,7 @@ class SakinaUpdateTests {
         "assets": [
           {
             "name": "app-release.apk",
+            "size": 52428800,
             "browser_download_url": "https://github.com/matyws380-cpu/sakina-android/releases/download/v1.3.0/app-release.apk"
           }
         ]
@@ -196,6 +197,39 @@ class SakinaUpdateTests {
       ).getOrThrow()
 
     assertEquals("", parsed.sha256Hex)
+    assertEquals(52_428_800L, parsed.fileSizeBytes)
+    assertFalse(ApkIntegrityVerifier.isValidSha256Hex(parsed.sha256Hex))
+    assertFalse(ApkIntegrityVerifier.isValidSha256Hex("zzzz".repeat(16)))
+    assertTrue(ApkIntegrityVerifier.isValidSha256Hex("0123456789abcdef".repeat(4)))
     assertTrue(ApkIntegrityVerifier.isTrustedHttpsUrl(parsed.apkUrl))
+  }
+
+  @Test
+  fun parseManifestJson_parsesFileSizeBytesFromLatestJson() {
+    val raw =
+      """
+      {
+        "versionCode": 5,
+        "versionName": "1.5.0",
+        "minSupportedVersionCode": 1,
+        "apkUrl": "https://github.com/matyws380-cpu/sakina-android/releases/download/v1.5.0/sakina-v1.5.0.apk",
+        "sha256": "${"c".repeat(64)}",
+        "fileSizeBytes": 41943040,
+        "releaseNotesAr": "تحديث شامل",
+        "mandatory": false,
+        "releasePageUrl": "https://github.com/matyws380-cpu/sakina-android/releases/tag/v1.5.0"
+      }
+      """
+        .trimIndent()
+
+    val parsed =
+      ApkIntegrityVerifier.parseManifestJson(
+        raw,
+        fallbackReleasePageUrl = "https://github.com/matyws380-cpu/sakina-android/releases/latest",
+      ).getOrThrow()
+
+    assertEquals(41_943_040L, parsed.fileSizeBytes)
+    assertTrue(ApkIntegrityVerifier.isValidSha256Hex(parsed.sha256Hex))
+    assertEquals("40.0 ميجابايت", ApkIntegrityVerifier.formatFileSize(parsed.fileSizeBytes))
   }
 }

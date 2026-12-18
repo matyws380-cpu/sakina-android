@@ -17,6 +17,7 @@ import com.example.core.OfflineStorageManager
 import com.example.core.SakinaBackupManager
 import com.example.core.StorageCategorySummary
 import com.example.data.AzkarRepository
+import com.example.data.AyahTimingEntry
 import com.example.data.BiographyStory
 import com.example.data.DreamInterpretationRepository
 import com.example.data.FloatingDhikrCatalog
@@ -31,6 +32,7 @@ import com.example.data.QuranRepository
 import com.example.data.ReligiousNewsItem
 import com.example.data.SakinaPersistedState
 import com.example.data.SakinaPreferencesRepository
+import com.example.data.SurahAyahTimingResolver
 import com.example.dhikr.FloatingDhikrScheduler
 import com.example.domain.PrayerTimeCalculator
 import com.example.khushu.KhushuFocusManager
@@ -64,6 +66,7 @@ import com.example.widget.SakinaAllPrayersWidgetProvider
 import com.example.widget.SakinaPrayerWidgetProvider
 import com.example.widget.SakinaQuickTasbihWidgetProvider
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -264,6 +267,7 @@ data class SakinaUiState(
   val memorizationRange: MemorizationRangeState = MemorizationRangeState(),
   val inAppFloatingDhikr: FloatingDhikrEntry? = null,
   val updateCheckState: UpdateCheckState = UpdateCheckState.Idle,
+  val activeRecitedVerseKey: String? = null,
 ) {
   val isKhushuActive: Boolean
     get() = persisted.khushuEndTimeMillis > nowMillis
@@ -304,6 +308,8 @@ class SakinaViewModel(application: Application) : AndroidViewModel(application) 
   private val memorizationRangeFlow = MutableStateFlow(MemorizationRangeState())
   private val inAppFloatingDhikrFlow = MutableStateFlow<FloatingDhikrEntry?>(null)
   private val activePlayingSurahNumberFlow = MutableStateFlow<Int?>(null)
+  private val activeSurahTimingsFlow = MutableStateFlow<Pair<Int, List<AyahTimingEntry>>?>(null)
+  private var timingFetchJob: Job? = null
   private var hasRunLaunchUpdateCheck = false
 
   private data class CachedScheduleMeta(
@@ -359,8 +365,13 @@ class SakinaViewModel(application: Application) : AndroidViewModel(application) 
         audio ->
         Triple(reader, radioDir, audio)
       },
-      surahDownloadManager.state,
-    ) { searchPair, mediaTriple, downloads ->
+      combine(surahDownloadManager.state, activePlayingSurahNumberFlow, activeSurahTimingsFlow) {
+        downloads,
+        playingSurah,
+        timingsPair ->
+        Triple(downloads, playingSurah, timingsPair)
+      },
+    ) { searchPair, mediaTriple, tailTriple ->
       QuranAudioBundle(
         surahQuery = searchPair.first,
         ayahHits = searchPair.second,
@@ -368,7 +379,9 @@ class SakinaViewModel(application: Application) : AndroidViewModel(application) 
         reader = mediaTriple.first,
         radioDir = mediaTriple.second,
         audio = mediaTriple.third,
-        downloads = downloads,
+        downloads = tailTriple.first,
+        playingSurahNumber = tailTriple.second,
+        surahTimings = tailTriple.third,
       )
     }
 
@@ -456,6 +469,31 @@ class SakinaViewModel(application: Application) : AndroidViewModel(application) 
         }
       val liveRemaining = (meta.schedule.nextPrayer.timeMillis - nowMillis).coerceAtLeast(0L)
       val schedule = meta.schedule.copy(remainingMillis = liveRemaining)
+      val activeRecitedVerseKey =
+        qa.playingSurahNumber
+          ?.takeIf { !qa.audio.isLiveStream && qa.audio.isVisible }
+          ?.let { playingSurah ->
+            val exactTimings =
+              qa.surahTimings?.takeIf { it.first == playingSurah }?.second.orEmpty()
+            val effectiveTimings =
+              if (exactTimings.isNotEmpty()) {
+                exactTimings
+              } else {
+                val verses =
+                  if (
+                    !qa.reader.isPageViewActive &&
+                      qa.reader.surahNumber == playingSurah &&
+                      qa.reader.verses.isNotEmpty()
+                  ) {
+                    qa.reader.verses
+                  } else {
+                    quranRepo.getBundledSurahVersesSync(playingSurah)
+                  }
+                SurahAyahTimingResolver.buildProportionalTimings(verses, qa.audio.durationMs)
+              }
+            SurahAyahTimingResolver.findActiveAyah(effectiveTimings, qa.audio.positionMs)
+              ?.let { ayahNum -> "$playingSurah:$ayahNum" }
+          }
       SakinaUiState(
         persisted = persisted,
         nowMillis = nowMillis,
@@ -491,6 +529,7 @@ class SakinaViewModel(application: Application) : AndroidViewModel(application) 
         memorizationRange = extras.memorizationRange,
         inAppFloatingDhikr = extras.inAppFloatingDhikr,
         updateCheckState = extras.updateCheckState,
+        activeRecitedVerseKey = activeRecitedVerseKey,
       )
     }.stateIn(
       scope = viewModelScope,
@@ -563,7 +602,7 @@ class SakinaViewModel(application: Application) : AndroidViewModel(application) 
           prefsRepo.setFloatingDhikrNextIndex(nextIdx)
           inAppFloatingDhikrFlow.value = entry
           if (latest.dhikrSoundEnabled) {
-            SakinaSpeechPlayer.speakArabicGentle(appContext, entry.text)
+            SakinaSpeechPlayer.speakDhikrHuman(appContext, entry.id, entry.text)
           }
         }
       }
@@ -1073,6 +1112,9 @@ class SakinaViewModel(application: Application) : AndroidViewModel(application) 
 
   suspend fun getMushafPageVerses(page: Int): List<QuranVerse> = quranRepo.loadPageVerses(page)
 
+  suspend fun getSurahVersesForReader(surahNumber: Int): List<QuranVerse> =
+    quranRepo.loadSurah(surahNumber, uiState.value.persisted.selectedRiwayah).getOrDefault(emptyList())
+
   fun syncSwipedMushafPage(pageNumber: Int) {
     val targetPage = pageNumber.coerceIn(1, 604)
     if (surahReaderFlow.value.pageNumber == targetPage && surahReaderFlow.value.isPageViewActive) return
@@ -1183,7 +1225,9 @@ class SakinaViewModel(application: Application) : AndroidViewModel(application) 
   }
 
   fun playSingleAyah(surahNumber: Int, verseNumber: Int, repeatLoop: Boolean) {
+    timingFetchJob?.cancel()
     activePlayingSurahNumberFlow.value = null
+    activeSurahTimingsFlow.value = null
     memorizationRangeFlow.value = MemorizationRangeState()
     val editionId = uiState.value.persisted.selectedAyahReciterId
     val url = quranRepo.singleAyahAudioUrl(editionId, surahNumber, verseNumber)
@@ -1256,7 +1300,9 @@ class SakinaViewModel(application: Application) : AndroidViewModel(application) 
     repeatIndex: Int,
     repeatTotal: Int,
   ) {
+    timingFetchJob?.cancel()
     activePlayingSurahNumberFlow.value = null
+    activeSurahTimingsFlow.value = null
     val editionId = uiState.value.persisted.selectedAyahReciterId
     val url = quranRepo.singleAyahAudioUrl(editionId, surahNumber, verseNumber)
     val surahName = SurahCatalog.find(surahNumber).arabicName
@@ -1314,7 +1360,9 @@ class SakinaViewModel(application: Application) : AndroidViewModel(application) 
   }
 
   fun playRadio(station: QuranRadioStation) {
+    timingFetchJob?.cancel()
     activePlayingSurahNumberFlow.value = null
+    activeSurahTimingsFlow.value = null
     audioController.playStream(
       url = station.url,
       title = station.name,
@@ -1353,6 +1401,15 @@ class SakinaViewModel(application: Application) : AndroidViewModel(application) 
     moshaf: MoshafInfo,
   ) {
     activePlayingSurahNumberFlow.value = surahNumber
+    timingFetchJob?.cancel()
+    activeSurahTimingsFlow.value = null
+    timingFetchJob =
+      viewModelScope.launch {
+        val timings = quranRepo.loadSurahAyahTimings(surahNumber, moshaf.id, reciter.name)
+        if (activePlayingSurahNumberFlow.value == surahNumber && timings.isNotEmpty()) {
+          activeSurahTimingsFlow.value = surahNumber to timings
+        }
+      }
     val surahName = SurahCatalog.find(surahNumber).arabicName
     viewModelScope.launch {
       prefsRepo.setSelectedReciterAndMoshaf(reciter.id, moshaf.id)
@@ -1407,7 +1464,9 @@ class SakinaViewModel(application: Application) : AndroidViewModel(application) 
   fun setAudioSleepTimer(minutes: Int) = audioController.setSleepTimer(minutes)
 
   fun stopAudio() {
+    timingFetchJob?.cancel()
     activePlayingSurahNumberFlow.value = null
+    activeSurahTimingsFlow.value = null
     audioController.stop()
   }
 
@@ -1525,7 +1584,7 @@ class SakinaViewModel(application: Application) : AndroidViewModel(application) 
       prefsRepo.setFloatingDhikrNextIndex(nextIdx)
       inAppFloatingDhikrFlow.value = entry
       if (s.dhikrSoundEnabled) {
-        SakinaSpeechPlayer.speakArabicGentle(appContext, entry.text)
+        SakinaSpeechPlayer.speakDhikrHuman(appContext, entry.id, entry.text)
       }
     }
   }
@@ -1547,7 +1606,7 @@ class SakinaViewModel(application: Application) : AndroidViewModel(application) 
       prefsRepo.setFloatingDhikrNextIndex(nextIdx)
       inAppFloatingDhikrFlow.value = entry
       if (s.dhikrSoundEnabled) {
-        SakinaSpeechPlayer.speakArabicGentle(appContext, entry.text)
+        SakinaSpeechPlayer.speakDhikrHuman(appContext, entry.id, entry.text)
       }
     }
   }
@@ -1985,7 +2044,9 @@ class SakinaViewModel(application: Application) : AndroidViewModel(application) 
   }
 
   fun playAudioStream(url: String, title: String, subtitle: String, isLiveStream: Boolean = false) {
+    timingFetchJob?.cancel()
     activePlayingSurahNumberFlow.value = null
+    activeSurahTimingsFlow.value = null
     audioController.playStream(url, title, subtitle, isLiveStream)
     viewModelScope.launch { prefsRepo.addListeningMinutes(1) }
   }
@@ -2025,6 +2086,8 @@ class SakinaViewModel(application: Application) : AndroidViewModel(application) 
 
   fun installVerifiedUpdate(apkFile: java.io.File): Boolean =
     updateManager.installVerifiedUpdate(apkFile)
+
+  fun cancelUpdateDownload() = updateManager.cancelDownload()
 
   fun dismissUpdateNotice(versionCode: Int? = null) {
     updateManager.dismissNotice(versionCode)
@@ -2092,6 +2155,8 @@ class SakinaViewModel(application: Application) : AndroidViewModel(application) 
     val radioDir: RadioDirectoryState,
     val audio: AudioPlaybackState,
     val downloads: SurahDownloadProgress,
+    val playingSurahNumber: Int?,
+    val surahTimings: Pair<Int, List<AyahTimingEntry>>?,
   )
 
   private data class ExtrasTail(

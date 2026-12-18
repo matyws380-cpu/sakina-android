@@ -408,6 +408,7 @@ fun QiblaSettingsScreen(
   onDownloadAndVerifyUpdate: (UpdateManifest) -> Unit = {},
   onOpenUpdateReleasePage: (UpdateManifest?) -> Boolean = { false },
   onInstallVerifiedUpdate: (File) -> Boolean = { false },
+  onCancelUpdateDownload: () -> Unit = {},
   onDismissUpdateNotice: () -> Unit = {},
   onFontSizeChange: (Int) -> Unit = {},
   onOpenQuietWorship: () -> Unit = {},
@@ -1659,10 +1660,16 @@ fun QiblaSettingsScreen(
 
             is UpdateCheckState.Available -> {
               Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val sizeLabel = com.example.update.ApkIntegrityVerifier.formatFileSize(upState.manifest.fileSizeBytes)
                 Text(
                   text =
-                    if (upState.isMandatory) "تحديث مهم متاح: ${upState.manifest.versionName}"
-                    else "إصدار جديد متاح: ${upState.manifest.versionName}",
+                    buildString {
+                      append(
+                        if (upState.isMandatory) "تحديث مهم متاح: ${upState.manifest.versionName}"
+                        else "إصدار جديد متاح: ${upState.manifest.versionName}"
+                      )
+                      if (sizeLabel.isNotEmpty()) append(" • $sizeLabel")
+                    },
                   style = MaterialTheme.typography.titleSmall,
                   fontWeight = FontWeight.Bold,
                   color = sakinaCardAccentInk(),
@@ -1707,8 +1714,18 @@ fun QiblaSettingsScreen(
 
             is UpdateCheckState.Downloading -> {
               Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                val dlSize = com.example.update.ApkIntegrityVerifier.formatFileSize(upState.downloadedBytes)
+                val totSize = com.example.update.ApkIntegrityVerifier.formatFileSize(
+                  upState.totalBytes.takeIf { it > 0L } ?: upState.manifest.fileSizeBytes
+                )
+                val sizeDetail =
+                  when {
+                    dlSize.isNotEmpty() && totSize.isNotEmpty() -> " ($dlSize / $totSize)"
+                    totSize.isNotEmpty() -> " ($totSize)"
+                    else -> ""
+                  }
                 Text(
-                  text = "جاري تنزيل التحديث (${(upState.progress * 100).roundToInt()}%) • سيثبّت تلقائياً فور الاكتمال...",
+                  text = "جاري تنزيل التحديث (${(upState.progress * 100).roundToInt()}%)$sizeDetail • سيثبّت تلقائياً فور التحقق والأمان...",
                   style = MaterialTheme.typography.bodySmall,
                   color = sakinaCardInk(),
                 )
@@ -1716,6 +1733,17 @@ fun QiblaSettingsScreen(
                   progress = { upState.progress },
                   modifier = Modifier.fillMaxWidth(),
                 )
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  horizontalArrangement = Arrangement.End,
+                ) {
+                  TextButton(
+                    onClick = onCancelUpdateDownload,
+                    modifier = Modifier.minimumInteractiveComponentSize().testTag("cancel_update_download_btn"),
+                  ) {
+                    Text("إلغاء التنزيل")
+                  }
+                }
               }
             }
 

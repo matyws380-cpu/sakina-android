@@ -12,6 +12,7 @@ data class UpdateManifest(
   val mandatory: Boolean,
   val publishedAt: String,
   val releasePageUrl: String,
+  val fileSizeBytes: Long = 0L,
 )
 
 sealed interface UpdateCheckState {
@@ -27,7 +28,12 @@ sealed interface UpdateCheckState {
     val selfApkDownloadAllowed: Boolean,
   ) : UpdateCheckState
 
-  data class Downloading(val manifest: UpdateManifest, val progress: Float) : UpdateCheckState
+  data class Downloading(
+    val manifest: UpdateManifest,
+    val progress: Float,
+    val downloadedBytes: Long = 0L,
+    val totalBytes: Long = 0L,
+  ) : UpdateCheckState
 
   data class ReadyToInstall(val manifest: UpdateManifest, val apkFile: File) : UpdateCheckState
 

@@ -43,6 +43,7 @@ class QuranRepository(private val context: Context) {
   private val cacheDir = File(context.filesDir, "quran_cache").apply { mkdirs() }
   private val tafsirCacheDir = File(context.filesDir, "tafsir_cache").apply { mkdirs() }
   private val directoryCacheDir = File(context.filesDir, "directory_cache").apply { mkdirs() }
+  private val timingCacheDir = File(context.filesDir, "timing_cache").apply { mkdirs() }
   private val moshi = Moshi.Builder().addLast(KotlinJsonAdapterFactory()).build()
   private val verseListType =
     Types.newParameterizedType(List::class.java, QuranVerse::class.java)
@@ -193,6 +194,118 @@ class QuranRepository(private val context: Context) {
     versePageLookup?.get(verseKey(surahNumber, verseNumber))?.second?.let { return it }
     val page = QuranMushafIndex.findPageForVerse(surahNumber, verseNumber)
     return QuranMushafIndex.getPageEntry(page).juz
+  }
+
+  fun getBundledSurahVersesSync(surahNumber: Int): List<QuranVerse> =
+    bundledUthmaniBySurah?.get(surahNumber).orEmpty()
+
+  suspend fun loadSurahAyahTimings(
+    surahNumber: Int,
+    moshafId: Int,
+    reciterName: String,
+  ): List<AyahTimingEntry> =
+    withContext(Dispatchers.IO) {
+      val directCache = File(timingCacheDir, "timing_${moshafId}_${surahNumber}.json")
+      if (directCache.exists()) {
+        val cached =
+          runCatching {
+            SurahAyahTimingResolver.parseAyahTimingsJson(directCache.readText())
+          }.getOrNull()
+        if (!cached.isNullOrEmpty()) return@withContext cached
+      }
+
+      if (!SakinaNetworkCache.isNetworkConnected(context)) {
+        return@withContext emptyList()
+      }
+
+      // 1. Try direct moshafId against MP3Quran ayat_timing API
+      val directRaw =
+        runCatching {
+          QuranNetworkClient.mp3QuranApi.getAyahTimingsRaw(surahNumber, moshafId).use { it.string() }
+        }.getOrNull()
+      val directParsed =
+        if (!directRaw.isNullOrBlank()) SurahAyahTimingResolver.parseAyahTimingsJson(directRaw)
+        else emptyList()
+      if (directParsed.isNotEmpty() && directRaw != null) {
+        runCatching { directCache.writeText(directRaw) }
+        return@withContext directParsed
+      }
+
+      // 2. Fallback: match reciter by normalized name in /api/v3/ayat_timing/reads (handles offline fallback IDs like 10201)
+      val matchedReadId = resolveTimingReadIdByReciterName(reciterName) ?: return@withContext emptyList()
+      if (matchedReadId != moshafId) {
+        val resolvedCache = File(timingCacheDir, "timing_${matchedReadId}_${surahNumber}.json")
+        if (resolvedCache.exists()) {
+          val cached =
+            runCatching {
+              SurahAyahTimingResolver.parseAyahTimingsJson(resolvedCache.readText())
+            }.getOrNull()
+          if (!cached.isNullOrEmpty()) {
+            runCatching { directCache.writeText(resolvedCache.readText()) }
+            return@withContext cached
+          }
+        }
+        val resolvedRaw =
+          runCatching {
+            QuranNetworkClient.mp3QuranApi
+              .getAyahTimingsRaw(surahNumber, matchedReadId)
+              .use { it.string() }
+          }.getOrNull()
+        val resolvedParsed =
+          if (!resolvedRaw.isNullOrBlank()) SurahAyahTimingResolver.parseAyahTimingsJson(resolvedRaw)
+          else emptyList()
+        if (resolvedParsed.isNotEmpty() && resolvedRaw != null) {
+          runCatching {
+            resolvedCache.writeText(resolvedRaw)
+            directCache.writeText(resolvedRaw)
+          }
+          return@withContext resolvedParsed
+        }
+      }
+      emptyList()
+    }
+
+  private suspend fun resolveTimingReadIdByReciterName(reciterName: String): Int? {
+    val normTarget = ArabicTextNormalizer.normalize(reciterName)
+    if (normTarget.length < 3) return null
+    val readsCache = File(directoryCacheDir, "ayat_timing_reads.json")
+    val ttlMs = 14L * 86_400_000L
+    val rawReads =
+      if (readsCache.exists() && (System.currentTimeMillis() - readsCache.lastModified()) < ttlMs) {
+        runCatching { readsCache.readText() }.getOrNull()
+      } else {
+        val fetched =
+          runCatching {
+            QuranNetworkClient.mp3QuranApi.getAyahTimingReadsRaw().use { it.string() }
+          }.getOrNull()
+        if (!fetched.isNullOrBlank() && fetched.trim().startsWith("[")) {
+          runCatching { readsCache.writeText(fetched) }
+          fetched
+        } else {
+          runCatching { if (readsCache.exists()) readsCache.readText() else null }.getOrNull()
+        }
+      }
+    if (rawReads.isNullOrBlank()) return null
+
+    return runCatching {
+      val arr = org.json.JSONArray(rawReads.trim())
+      val tokens = normTarget.split(Regex("\\s+")).filter { it.length >= 3 }
+      var bestId: Int? = null
+      var bestScore = 0
+      for (i in 0 until arr.length()) {
+        val obj = arr.optJSONObject(i) ?: continue
+        val id = obj.optInt("id", -1)
+        val name = ArabicTextNormalizer.normalize(obj.optString("name", ""))
+        if (id <= 0 || name.isEmpty()) continue
+        if (name == normTarget) return id
+        val score = tokens.count { token -> name.contains(token) }
+        if (score > bestScore && score >= 1) {
+          bestScore = score
+          bestId = id
+        }
+      }
+      bestId
+    }.getOrNull()
   }
 
   suspend fun getTafsirForVerse(surahNumber: Int, verseNumber: Int): String =

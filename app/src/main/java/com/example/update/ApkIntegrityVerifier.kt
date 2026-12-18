@@ -1,11 +1,17 @@
 package com.example.update
 
+import android.content.Context
+import android.content.pm.PackageInfo
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.content.pm.PackageInfoCompat
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.Types
 import java.io.File
 import java.io.FileInputStream
 import java.net.URI
 import java.security.MessageDigest
+import java.util.Locale
 
 object ApkIntegrityVerifier {
 
@@ -22,6 +28,21 @@ object ApkIntegrityVerifier {
       "release-assets.githubusercontent.com",
       "api.github.com",
     )
+
+  fun isValidSha256Hex(rawSha: String): Boolean {
+    val clean = rawSha.trim().lowercase()
+    return clean.length == 64 && clean.all { it in '0'..'9' || it in 'a'..'f' }
+  }
+
+  fun formatFileSize(bytes: Long): String {
+    if (bytes <= 0L) return ""
+    val kb = bytes / 1024.0
+    if (kb < 1024.0) {
+      return "${kb.toInt().coerceAtLeast(1)} كيلوبايت"
+    }
+    val mb = kb / 1024.0
+    return String.format(Locale.US, "%.1f ميجابايت", mb)
+  }
 
   fun sha256Hex(file: File): String {
     if (!file.exists() || !file.isFile) return ""
@@ -43,7 +64,7 @@ object ApkIntegrityVerifier {
 
   fun verifySha256(file: File, expectedHex: String): Boolean {
     val normalizedExpected = expectedHex.trim().lowercase()
-    if (normalizedExpected.length != 64 || !normalizedExpected.all { it in '0'..'9' || it in 'a'..'f' }) {
+    if (!isValidSha256Hex(normalizedExpected)) {
       return false
     }
     val actual = sha256Hex(file).lowercase()
@@ -53,6 +74,108 @@ object ApkIntegrityVerifier {
       diff = diff or (actual[i].code xor normalizedExpected[i].code)
     }
     return diff == 0
+  }
+
+  fun verifyApkCompatibility(context: Context, apkFile: File): Result<Unit> = runCatching {
+    if (!apkFile.exists() || !apkFile.isFile || apkFile.length() < 10_000L) {
+      error("ملف حزمة التحديث غير مكتمل أو تالف.")
+    }
+    val pm = context.packageManager
+    val flags = signingQueryFlags()
+
+    val installedInfo =
+      getInstalledPackageInfo(pm, context.packageName, flags)
+        ?: error("تعذر قراءة بيانات النسخة المثبتة حالياً للتحقق الأمني.")
+
+    @Suppress("DEPRECATION")
+    val archiveInfo =
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        pm.getPackageArchiveInfo(
+          apkFile.absolutePath,
+          PackageManager.PackageInfoFlags.of(flags.toLong()),
+        )
+      } else {
+        pm.getPackageArchiveInfo(apkFile.absolutePath, flags)
+      }
+        ?: error("ملف التحديث ليس حزمة APK صالحة.")
+
+    if (archiveInfo.packageName != context.packageName) {
+      error("معرّف حزمة التحديث لا يطابق تطبيق سكينة.")
+    }
+
+    val installedCode = PackageInfoCompat.getLongVersionCode(installedInfo)
+    val archiveCode = PackageInfoCompat.getLongVersionCode(archiveInfo)
+    if (archiveCode <= installedCode) {
+      error("رقم إصدار حزمة التحديث ($archiveCode) ليس أحدث من الإصدار المثبت ($installedCode).")
+    }
+
+    val installedDigests = extractSigningSha256Digests(installedInfo)
+    val archiveDigests =
+      extractSigningSha256Digests(archiveInfo).ifEmpty {
+        // Some Android versions omit SigningInfo on getPackageArchiveInfo unless legacy flags are queried
+        @Suppress("DEPRECATION")
+        val legacyArchive =
+          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            pm.getPackageArchiveInfo(
+              apkFile.absolutePath,
+              PackageManager.PackageInfoFlags.of(PackageManager.GET_SIGNATURES.toLong()),
+            )
+          } else {
+            pm.getPackageArchiveInfo(apkFile.absolutePath, PackageManager.GET_SIGNATURES)
+          }
+        if (legacyArchive != null) extractSigningSha256Digests(legacyArchive) else emptySet()
+      }
+
+    if (installedDigests.isEmpty() || archiveDigests.isEmpty()) {
+      error("تعذر التحقق من شهادة التوقيع الرقمي لحزمة التحديث.")
+    }
+    if (archiveDigests.none { it in installedDigests }) {
+      error("توقيع حزمة التحديث لا يطابق التوقيع الرقمي للنسخة المثبتة.")
+    }
+  }
+
+  @Suppress("DEPRECATION")
+  private fun signingQueryFlags(): Int =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+      PackageManager.GET_SIGNING_CERTIFICATES or PackageManager.GET_SIGNATURES
+    } else {
+      PackageManager.GET_SIGNATURES
+    }
+
+  @Suppress("DEPRECATION")
+  private fun getInstalledPackageInfo(
+    pm: PackageManager,
+    packageName: String,
+    flags: Int,
+  ): PackageInfo? =
+    runCatching {
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        pm.getPackageInfo(packageName, PackageManager.PackageInfoFlags.of(flags.toLong()))
+      } else {
+        pm.getPackageInfo(packageName, flags)
+      }
+    }.getOrNull()
+
+  @Suppress("DEPRECATION")
+  private fun extractSigningSha256Digests(info: PackageInfo): Set<String> {
+    val digests = LinkedHashSet<String>()
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+      val signingInfo = info.signingInfo
+      if (signingInfo != null) {
+        val signers =
+          if (signingInfo.hasMultipleSigners()) signingInfo.apkContentsSigners
+          else signingInfo.signingCertificateHistory
+        signers?.forEach { sig ->
+          digests.add(sha256Hex(sig.toByteArray()))
+        }
+      }
+    }
+    if (digests.isEmpty()) {
+      info.signatures?.forEach { sig ->
+        digests.add(sha256Hex(sig.toByteArray()))
+      }
+    }
+    return digests
   }
 
   fun isTrustedHttpsUrl(rawUrl: String): Boolean {
@@ -111,6 +234,10 @@ object ApkIntegrityVerifier {
       val minSupported = (json["minSupportedVersionCode"] as? Number)?.toInt() ?: 1
       val apkUrl = (json["apkUrl"] as? String)?.trim().orEmpty()
       val sha256 = (json["sha256"] as? String)?.trim().orEmpty()
+      val fileSizeBytes =
+        (json["fileSizeBytes"] as? Number)?.toLong()?.coerceAtLeast(0L)
+          ?: (json["size"] as? Number)?.toLong()?.coerceAtLeast(0L)
+          ?: 0L
       val notes =
         ((json["releaseNotesAr"] as? String)?.takeIf { it.isNotBlank() }
           ?: (json["releaseNotes"] as? String)?.takeIf { it.isNotBlank() }
@@ -129,6 +256,7 @@ object ApkIntegrityVerifier {
         mandatory = mandatory,
         publishedAt = publishedAt,
         releasePageUrl = pageUrl,
+        fileSizeBytes = fileSizeBytes,
       )
     } else if (json.containsKey("tag_name")) {
       val tag =
@@ -146,11 +274,13 @@ object ApkIntegrityVerifier {
       val assets = (json["assets"] as? List<*>) ?: emptyList<Any?>()
       var apkAssetUrl = ""
       var shaFromAssetDigest = ""
+      var apkSizeBytes = 0L
       for (item in assets) {
         val asset = item as? Map<*, *> ?: continue
         val dl = (asset["browser_download_url"] as? String).orEmpty()
         if (dl.endsWith(".apk", ignoreCase = true)) {
           apkAssetUrl = dl
+          apkSizeBytes = (asset["size"] as? Number)?.toLong()?.coerceAtLeast(0L) ?: 0L
           val rawDigest = (asset["digest"] as? String).orEmpty().trim()
           if (rawDigest.startsWith("sha256:", ignoreCase = true)) {
             shaFromAssetDigest = rawDigest.substringAfter(":").trim().lowercase()
@@ -159,7 +289,7 @@ object ApkIntegrityVerifier {
         }
       }
       val resolvedSha =
-        shaFromAssetDigest.takeIf { it.length == 64 } ?: extractSha256FromNotes(notes)
+        shaFromAssetDigest.takeIf { isValidSha256Hex(it) } ?: extractSha256FromNotes(notes)
       UpdateManifest(
         versionCode = parsedCode,
         versionName = tag,
@@ -170,6 +300,7 @@ object ApkIntegrityVerifier {
         mandatory = notes.contains("[MANDATORY]", ignoreCase = true),
         publishedAt = publishedAt,
         releasePageUrl = htmlUrl,
+        fileSizeBytes = apkSizeBytes,
       )
     } else {
       error("Invalid update manifest JSON schema")

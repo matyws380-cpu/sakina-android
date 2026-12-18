@@ -48,6 +48,7 @@ import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.EditNote
@@ -60,6 +61,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.SearchOff
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SlowMotionVideo
 import androidx.compose.material.icons.filled.Stop
@@ -82,6 +84,8 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -96,6 +100,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -122,11 +127,13 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.core.ArabicTextNormalizer
 import com.example.model.MoshafInfo
 import com.example.model.QuranMushafIndex
 import com.example.model.QuranRiwayah
@@ -144,6 +151,7 @@ import com.example.ui.theme.GoldButtonInk
 import com.example.ui.theme.RoyalEmeraldDeep
 import com.example.ui.theme.quranTextStyle
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
 
 enum class MushafPaperTheme(
   val id: String,
@@ -280,7 +288,11 @@ fun SurahReaderView(
   onNavigatePage: (Int) -> Unit = {},
   onSyncSwipedPage: (Int) -> Unit = onNavigatePage,
   onLoadPageVerses: suspend (Int) -> List<QuranVerse> = { emptyList() },
+  onLoadSurahVerses: suspend (Int) -> List<QuranVerse> = { emptyList() },
   onOpenSearch: () -> Unit = {},
+  onOpenAyah: (Int, Int) -> Unit = { s, v ->
+    onNavigatePage(QuranMushafIndex.findPageForVerse(s, v))
+  },
   onOpenTafsir: (QuranVerse) -> Unit,
   onCloseTafsir: () -> Unit,
   onSwitchTafsirSource: (TafsirSource) -> Unit = {},
@@ -311,10 +323,12 @@ fun SurahReaderView(
   val pageEntry = remember(currentPageNumber) { QuranMushafIndex.getPageEntry(currentPageNumber) }
   val listState = rememberLazyListState()
 
+  val coroutineScope = rememberCoroutineScope()
   var showSettingsSheet by remember { mutableStateOf(false) }
   var showReciterSheet by remember { mutableStateOf(false) }
   var showJumpSheet by remember { mutableStateOf(false) }
   var showRangeSheet by remember { mutableStateOf(false) }
+  var showInSurahSearchSheet by remember { mutableStateOf(false) }
   var focusBarsHidden by remember { mutableStateOf(false) }
   var memorizationMode by remember(surahMeta.number, currentPageNumber) { mutableStateOf(false) }
   var autoScrollEnabled by remember(surahMeta.number, currentPageNumber) { mutableStateOf(false) }
@@ -352,25 +366,51 @@ fun SurahReaderView(
   val isAudioPlayingThisSurah =
     uiState.audioState.isPlaying && uiState.audioState.title.contains(surahMeta.arabicName)
 
+  val activeRecitedVerseInView =
+    remember(
+      uiState.activeRecitedVerseKey,
+      uiState.audioState.isVisible,
+      uiState.audioState.isLiveStream,
+      surahMeta.number,
+      reader.verses,
+    ) {
+      val key = uiState.activeRecitedVerseKey ?: return@remember null
+      if (uiState.audioState.isLiveStream || !uiState.audioState.isVisible) return@remember null
+      val chapterNum = key.substringBefore(':').toIntOrNull()
+      if (chapterNum == surahMeta.number || reader.verses.any { it.chapter == chapterNum }) {
+        key
+      } else {
+        null
+      }
+    }
+
   val activeVerseKey =
     remember(
+      activeRecitedVerseInView,
       uiState.audioState.title,
       uiState.audioState.isPlaying,
       selectedVerseForDock,
       reader.highlightedVerseKey,
       reader.verses,
     ) {
-      val playingMatch =
-        if (uiState.audioState.isPlaying) {
-          reader.verses.firstOrNull { v ->
-            val vSurah = SurahCatalog.find(v.chapter).arabicName
-            uiState.audioState.title.contains(vSurah) &&
-              uiState.audioState.title.contains("آية ${v.verse}")
-          }
-        } else null
-      playingMatch?.let { "${it.chapter}:${it.verse}" }
-        ?: selectedVerseForDock?.let { "${it.chapter}:${it.verse}" }
-        ?: reader.highlightedVerseKey
+      if (
+        activeRecitedVerseInView != null &&
+          (uiState.audioState.isPlaying || reader.highlightedVerseKey == null)
+      ) {
+        activeRecitedVerseInView
+      } else {
+        val playingMatch =
+          if (uiState.audioState.isPlaying) {
+            reader.verses.firstOrNull { v ->
+              val vSurah = SurahCatalog.find(v.chapter).arabicName
+              uiState.audioState.title.contains(vSurah) &&
+                uiState.audioState.title.contains("آية ${v.verse}")
+            }
+          } else null
+        playingMatch?.let { "${it.chapter}:${it.verse}" }
+          ?: selectedVerseForDock?.let { "${it.chapter}:${it.verse}" }
+          ?: reader.highlightedVerseKey
+      }
     }
 
   val isDarkTheme =
@@ -511,13 +551,13 @@ fun SurahReaderView(
                 }
 
                 IconButton(
-                  onClick = onOpenSearch,
+                  onClick = { showInSurahSearchSheet = true },
                   modifier =
                     Modifier.minimumInteractiveComponentSize().testTag("top_mushaf_search_btn"),
                 ) {
                   Icon(
                     imageVector = Icons.Filled.Search,
-                    contentDescription = "البحث في المصحف",
+                    contentDescription = "البحث في السورة والمصحف",
                     tint = paper.ink.copy(alpha = 0.78f),
                   )
                 }
@@ -636,6 +676,17 @@ fun SurahReaderView(
               }
             }
 
+            LaunchedEffect(activeRecitedVerseInView, uiState.audioState.isPlaying) {
+              if (!uiState.audioState.isPlaying) return@LaunchedEffect
+              val key = activeRecitedVerseInView ?: return@LaunchedEffect
+              val sNum = key.substringBefore(':').toIntOrNull() ?: return@LaunchedEffect
+              val vNum = key.substringAfter(':').toIntOrNull() ?: return@LaunchedEffect
+              val targetIdx = (QuranMushafIndex.findPageForVerse(sNum, vNum) - 1).coerceIn(0, 603)
+              if (pagerState.currentPage != targetIdx) {
+                pagerState.animateScrollToPage(targetIdx)
+              }
+            }
+
             LaunchedEffect(pagerState) {
               snapshotFlow { pagerState.settledPage }
                 .distinctUntilChanged()
@@ -734,6 +785,36 @@ fun SurahReaderView(
           }
 
           else -> {
+            LaunchedEffect(
+              activeRecitedVerseInView,
+              uiState.audioState.isPlaying,
+              realSurahPages,
+              reader.verses,
+              mushafPageMode,
+              memorizationMode,
+            ) {
+              if (!uiState.audioState.isPlaying) return@LaunchedEffect
+              val key = activeRecitedVerseInView ?: return@LaunchedEffect
+              val sNum = key.substringBefore(':').toIntOrNull() ?: return@LaunchedEffect
+              val vNum = key.substringAfter(':').toIntOrNull() ?: return@LaunchedEffect
+              val memOffset = if (memorizationMode) 1 else 0
+              val targetIdx =
+                if (mushafPageMode) {
+                  val targetPage = QuranMushafIndex.findPageForVerse(sNum, vNum)
+                  val chunkIdx = realSurahPages.indexOfFirst { it.pageNumber == targetPage }
+                  if (chunkIdx >= 0) memOffset + chunkIdx else -1
+                } else {
+                  val verseIdx = reader.verses.indexOfFirst { it.chapter == sNum && it.verse == vNum }
+                  if (verseIdx >= 0) memOffset + 1 + verseIdx else -1
+                }
+              if (targetIdx >= 0) {
+                val visible = listState.layoutInfo.visibleItemsInfo.any { it.index == targetIdx }
+                if (!visible) {
+                  listState.animateScrollToItem(targetIdx)
+                }
+              }
+            }
+
             // Full Surah mode (Mushaf real pages OR Ayah-by-Ayah list)
             LazyColumn(
               state = listState,
@@ -1524,8 +1605,235 @@ fun SurahReaderView(
     )
   }
 
+  if (showInSurahSearchSheet) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var inSurahQuery by remember(surahMeta.number) { mutableStateOf("") }
+    var surahVerses by remember(surahMeta.number) {
+      mutableStateOf(
+        if (!reader.isPageViewActive && reader.verses.isNotEmpty() && reader.verses.first().chapter == surahMeta.number) {
+          reader.verses
+        } else {
+          emptyList()
+        }
+      )
+    }
+    var isLoadingVerses by remember(surahMeta.number) { mutableStateOf(surahVerses.isEmpty()) }
+
+    LaunchedEffect(surahMeta.number) {
+      if (surahVerses.isEmpty()) {
+        isLoadingVerses = true
+        val loaded = onLoadSurahVerses(surahMeta.number)
+        surahVerses =
+          if (loaded.isNotEmpty()) loaded
+          else reader.verses.filter { it.chapter == surahMeta.number }
+        isLoadingVerses = false
+      }
+    }
+
+    val cleanQuery = inSurahQuery.trim()
+    val normQuery = remember(cleanQuery) { ArabicTextNormalizer.normalizeForSearch(cleanQuery) }
+    val matchingVerses =
+      remember(surahVerses, cleanQuery, normQuery) {
+        if (cleanQuery.isEmpty()) {
+          surahVerses
+        } else {
+          surahVerses.filter { v ->
+            val vDigits = toArabicDigits(v.verse)
+            v.verse.toString() == cleanQuery ||
+              vDigits == cleanQuery ||
+              (normQuery.isNotEmpty() && ArabicTextNormalizer.normalizeForSearch(v.text).contains(normQuery))
+          }
+        }
+      }
+
+    ModalBottomSheet(
+      onDismissRequest = { showInSurahSearchSheet = false },
+      sheetState = sheetState,
+    ) {
+      Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+      ) {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Text(
+            text = "البحث في سورة ${surahMeta.arabicName}",
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+          )
+          TextButton(
+            onClick = {
+              showInSurahSearchSheet = false
+              onOpenSearch()
+            },
+            modifier = Modifier.minimumInteractiveComponentSize(),
+          ) {
+            Text("كل المصحف")
+          }
+        }
+
+        OutlinedTextField(
+          value = inSurahQuery,
+          onValueChange = { inSurahQuery = it },
+          placeholder = { Text("ابحث بكلمة أو رقم الآية داخل السورة...") },
+          leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+          trailingIcon = {
+            if (inSurahQuery.isNotEmpty()) {
+              IconButton(
+                onClick = { inSurahQuery = "" },
+                modifier = Modifier.minimumInteractiveComponentSize(),
+              ) {
+                Icon(Icons.Filled.Clear, contentDescription = "مسح البحث")
+              }
+            }
+          },
+          singleLine = true,
+          shape = RoundedCornerShape(16.dp),
+          colors =
+            OutlinedTextFieldDefaults.colors(
+              focusedBorderColor = GoldBright,
+              unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+            ),
+          modifier = Modifier.fillMaxWidth().testTag("in_surah_search_input"),
+        )
+
+        when {
+          isLoadingVerses -> {
+            Box(
+              modifier = Modifier.fillMaxWidth().height(260.dp),
+              contentAlignment = Alignment.Center,
+            ) {
+              CircularProgressIndicator()
+            }
+          }
+          matchingVerses.isEmpty() -> {
+            Box(
+              modifier = Modifier.fillMaxWidth().height(220.dp),
+              contentAlignment = Alignment.Center,
+            ) {
+              Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+              ) {
+                Icon(
+                  imageVector = Icons.Filled.SearchOff,
+                  contentDescription = null,
+                  tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                  modifier = Modifier.size(34.dp),
+                )
+                Text(
+                  text = "لا توجد آية مطابقة داخل سورة ${surahMeta.arabicName}",
+                  style = MaterialTheme.typography.bodyMedium,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  textAlign = TextAlign.Center,
+                )
+              }
+            }
+          }
+          else -> {
+            LazyColumn(
+              modifier = Modifier.fillMaxWidth().height(360.dp),
+              verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              items(matchingVerses.take(80), key = { "in_surah_${it.chapter}_${it.verse}" }) { verse ->
+                val targetPage = QuranMushafIndex.findPageForVerse(verse.chapter, verse.verse)
+                Card(
+                  onClick = {
+                    showInSurahSearchSheet = false
+                    selectedVerseForDock = verse
+                    if (reader.isPageViewActive && mushafPageMode) {
+                      onOpenAyah(verse.chapter, verse.verse)
+                    } else {
+                      val memOffset = if (memorizationMode) 1 else 0
+                      val idx =
+                        if (mushafPageMode) {
+                          val chunkIdx = realSurahPages.indexOfFirst { it.pageNumber == targetPage }
+                          if (chunkIdx >= 0) memOffset + chunkIdx else -1
+                        } else {
+                          val vIdx = reader.verses.indexOfFirst { it.chapter == verse.chapter && it.verse == verse.verse }
+                          if (vIdx >= 0) memOffset + 1 + vIdx else -1
+                        }
+                      if (idx >= 0) {
+                        coroutineScope.launch { listState.animateScrollToItem(idx) }
+                      } else {
+                        onOpenAyah(verse.chapter, verse.verse)
+                      }
+                    }
+                  },
+                  colors =
+                    CardDefaults.cardColors(
+                      containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                    ),
+                ) {
+                  Column(
+                    modifier = Modifier.fillMaxWidth().padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                  ) {
+                    Text(
+                      text = "﴿ ${verse.text} ﴾",
+                      style = quranTextStyle(18),
+                      maxLines = 3,
+                      overflow = TextOverflow.Ellipsis,
+                    )
+                    Row(
+                      modifier = Modifier.fillMaxWidth(),
+                      horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                      Text(
+                        text = "آية ${toArabicDigits(verse.verse)}",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                      )
+                      Text(
+                        text = "صفحة ${toArabicDigits(targetPage)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                      )
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+        Spacer(modifier = Modifier.height(14.dp))
+      }
+    }
+  }
+
   if (showReciterSheet) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var reciterSearchQuery by remember { mutableStateOf("") }
+    val normalizedReciterQuery =
+      remember(reciterSearchQuery) { ArabicTextNormalizer.normalizeForSearch(reciterSearchQuery) }
+    val filteredReciterEntries =
+      remember(uiState.radioDirectory.reciters, surahMeta.number, normalizedReciterQuery) {
+        uiState.radioDirectory.reciters.mapNotNull { reciter ->
+          val availableMoshafs =
+            reciter.moshafs.filter { it.availableSurahs.contains(surahMeta.number) }
+          if (availableMoshafs.isEmpty()) return@mapNotNull null
+          if (normalizedReciterQuery.isEmpty()) {
+            reciter to availableMoshafs
+          } else {
+            val reciterMatches =
+              ArabicTextNormalizer.normalizeForSearch(reciter.name).contains(normalizedReciterQuery)
+            val matchingMoshafs =
+              availableMoshafs.filter {
+                ArabicTextNormalizer.normalizeForSearch(it.name).contains(normalizedReciterQuery)
+              }
+            when {
+              reciterMatches -> reciter to availableMoshafs
+              matchingMoshafs.isNotEmpty() -> reciter to matchingMoshafs
+              else -> null
+            }
+          }
+        }
+      }
+
     ModalBottomSheet(
       onDismissRequest = { showReciterSheet = false },
       sheetState = sheetState,
@@ -1538,14 +1846,59 @@ fun SurahReaderView(
           text = "اختر القارئ والرواية للاستماع",
           style = MaterialTheme.typography.titleLarge,
         )
-        LazyColumn(
-          modifier = Modifier.fillMaxWidth().height(380.dp),
-          verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-          items(uiState.radioDirectory.reciters, key = { it.id }) { reciter ->
-            val availableMoshafs =
-              reciter.moshafs.filter { it.availableSurahs.contains(surahMeta.number) }
-            if (availableMoshafs.isNotEmpty()) {
+        OutlinedTextField(
+          value = reciterSearchQuery,
+          onValueChange = { reciterSearchQuery = it },
+          placeholder = { Text("ابحث باسم القارئ أو الرواية...") },
+          leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+          trailingIcon = {
+            if (reciterSearchQuery.isNotEmpty()) {
+              IconButton(
+                onClick = { reciterSearchQuery = "" },
+                modifier = Modifier.minimumInteractiveComponentSize(),
+              ) {
+                Icon(Icons.Filled.Clear, contentDescription = "مسح البحث")
+              }
+            }
+          },
+          singleLine = true,
+          shape = RoundedCornerShape(16.dp),
+          colors =
+            OutlinedTextFieldDefaults.colors(
+              focusedBorderColor = GoldBright,
+              unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+            ),
+          modifier = Modifier.fillMaxWidth().testTag("reciter_sheet_search_input"),
+        )
+        if (filteredReciterEntries.isEmpty()) {
+          Box(
+            modifier = Modifier.fillMaxWidth().height(260.dp),
+            contentAlignment = Alignment.Center,
+          ) {
+            Column(
+              horizontalAlignment = Alignment.CenterHorizontally,
+              verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              Icon(
+                imageVector = Icons.Filled.SearchOff,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(34.dp),
+              )
+              Text(
+                text = "لا يوجد قارئ أو رواية مطابقة للبحث",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+              )
+            }
+          }
+        } else {
+          LazyColumn(
+            modifier = Modifier.fillMaxWidth().height(360.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            items(filteredReciterEntries, key = { it.first.id }) { (reciter, availableMoshafs) ->
               Card(
                 colors =
                   CardDefaults.cardColors(

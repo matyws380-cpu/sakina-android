@@ -1,6 +1,6 @@
 # Sakina — Design System & Visual Identity (`DESIGN_SYSTEM.md`)
 
-**الإصدار:** 2.0 (Ultimate Final Edition)
+**الإصدار:** 2.0 (Ultimate Final Edition)  
 **الهوية:** سكينة معاصرة (*Contemporary Serenity*) — تصميم هادئ يجمع بين وقار العمارة الإسلامية المعاصرة ووضوح المنتجات التحريرية الفاخرة، دون ازدحام بصري أو تكرار قوالب.
 
 ---

@@ -697,6 +697,7 @@ fun SakinaApp(
                             onOpenPage = viewModel::openMushafPage,
                             onSyncSwipedPage = viewModel::syncSwipedMushafPage,
                             onLoadPageVerses = viewModel::getMushafPageVerses,
+                            onLoadSurahVerses = viewModel::getSurahVersesForReader,
                             onOpenSearch = viewModel::openUnifiedSearch,
                             onOpenAyah = viewModel::openMushafAyah,
                             onOpenRadio = viewModel::openRadioDirectly,
@@ -858,6 +859,7 @@ fun SakinaApp(
                             onDownloadAndVerifyUpdate = viewModel::startRecommendedUpdate,
                             onOpenUpdateReleasePage = viewModel::openUpdateReleasePage,
                             onInstallVerifiedUpdate = viewModel::installVerifiedUpdate,
+                            onCancelUpdateDownload = viewModel::cancelUpdateDownload,
                             onDismissUpdateNotice = {
                               val av = uiState.updateCheckState as? com.example.update.UpdateCheckState.Available
                               viewModel.dismissUpdateNotice(av?.manifest?.versionCode)
@@ -1062,6 +1064,7 @@ fun SakinaApp(
                 onDownloadOrOpen = viewModel::startRecommendedUpdate,
                 onOpenReleasePage = viewModel::openUpdateReleasePage,
                 onInstallVerified = viewModel::installVerifiedUpdate,
+                onCancelDownload = viewModel::cancelUpdateDownload,
                 onDismiss = { versionCode -> viewModel.dismissUpdateNotice(versionCode) },
               )
             }
@@ -1078,6 +1081,7 @@ private fun SakinaAutoUpdateDialog(
   onDownloadOrOpen: (com.example.update.UpdateManifest) -> Unit,
   onOpenReleasePage: (com.example.update.UpdateManifest) -> Boolean,
   onInstallVerified: (java.io.File) -> Boolean,
+  onCancelDownload: () -> Unit,
   onDismiss: (Int?) -> Unit,
 ) {
   when (updateState) {
@@ -1110,8 +1114,14 @@ private fun SakinaAutoUpdateDialog(
                 style = MaterialTheme.typography.bodyMedium,
               )
             }
+            val sizeLabel = com.example.update.ApkIntegrityVerifier.formatFileSize(manifest.fileSizeBytes)
             Text(
-              text = "مجاني بالكامل • يبدأ التنزيل ويثبّت فوق التطبيق مباشرة مع الحفاظ على بياناتك وأذكارك.",
+              text =
+                buildString {
+                  append("مجاني بالكامل • يبدأ التنزيل ويثبّت فوق التطبيق مباشرة مع الحفاظ على بياناتك وأذكارك")
+                  if (sizeLabel.isNotEmpty()) append(" • الحجم: $sizeLabel")
+                  append(".")
+                },
               style = MaterialTheme.typography.labelMedium,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -1148,6 +1158,10 @@ private fun SakinaAutoUpdateDialog(
 
     is com.example.update.UpdateCheckState.Downloading -> {
       val percent = (updateState.progress * 100f).roundToInt().coerceIn(0, 100)
+      val dlLabel = com.example.update.ApkIntegrityVerifier.formatFileSize(updateState.downloadedBytes)
+      val totalLabel = com.example.update.ApkIntegrityVerifier.formatFileSize(
+        updateState.totalBytes.takeIf { it > 0L } ?: updateState.manifest.fileSizeBytes
+      )
       AlertDialog(
         onDismissRequest = {},
         icon = {
@@ -1164,13 +1178,30 @@ private fun SakinaAutoUpdateDialog(
               progress = { updateState.progress },
               modifier = Modifier.fillMaxWidth(),
             )
+            if (dlLabel.isNotEmpty() || totalLabel.isNotEmpty()) {
+              Text(
+                text =
+                  if (dlLabel.isNotEmpty() && totalLabel.isNotEmpty()) "$dlLabel / $totalLabel"
+                  else totalLabel.ifEmpty { dlLabel },
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            }
             Text(
-              text = "سيفتح مثبّت النظام تلقائياً للتثبيت فوق النسخة الحالية فور اكتمال التنزيل.",
+              text = "سيفتح مثبّت النظام تلقائياً للتثبيت فوق النسخة الحالية فور اكتمال التنزيل والتحقق الأمني.",
               style = MaterialTheme.typography.bodySmall,
             )
           }
         },
         confirmButton = {},
+        dismissButton = {
+          TextButton(
+            onClick = onCancelDownload,
+            modifier = Modifier.minimumInteractiveComponentSize().testTag("auto_update_cancel_download_btn"),
+          ) {
+            Text("إلغاء التنزيل")
+          }
+        },
       )
     }
 

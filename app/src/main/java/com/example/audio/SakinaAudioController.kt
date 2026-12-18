@@ -241,7 +241,7 @@ class SakinaAudioController(private val context: Context) {
             val dur = player.duration.coerceAtLeast(0L)
             _state.value = _state.value.copy(positionMs = pos, durationMs = dur)
           }
-          delay(500L)
+          delay(250L)
         }
       }
   }

@@ -3,11 +3,9 @@ package com.example.audio
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
-import android.media.AudioFormat
 import android.media.AudioManager
-import android.media.AudioTrack
-import android.media.ToneGenerator
 import android.media.MediaPlayer
+import android.media.ToneGenerator
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Build
@@ -17,13 +15,16 @@ import android.os.Looper
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.speech.tts.Voice
+import com.example.R
 import java.io.File
+import java.io.FileOutputStream
 import java.util.Locale
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
-import kotlin.math.PI
-import kotlin.math.exp
-import kotlin.math.roundToInt
-import kotlin.math.sin
+import java.util.concurrent.atomic.AtomicLong
+import okhttp3.Call
+import okhttp3.OkHttpClient
+import okhttp3.Request
 
 object SakinaSpeechTemplates {
   const val STARTUP_SALAWAT = "اللَّهُمَّ صَلِّ وَسَلِّمْ وَبَارِكْ عَلَى النبي مُحَمَّدٍ"
@@ -50,43 +51,275 @@ object SakinaSpeechTemplates {
 object SakinaSpeechPlayer {
 
   private val mainHandler = Handler(Looper.getMainLooper())
+  private val playbackToken = AtomicLong(0L)
   private var activeTts: TextToSpeech? = null
   private var activeFocusRequest: AudioFocusRequest? = null
   private var activeTimeoutRunnable: Runnable? = null
-
   private var activeMediaPlayer: MediaPlayer? = null
+  @Volatile private var activeFetchCall: Call? = null
+
+  private val httpClient by lazy {
+    OkHttpClient.Builder()
+      .connectTimeout(10, TimeUnit.SECONDS)
+      .readTimeout(20, TimeUnit.SECONDS)
+      .build()
+  }
 
   fun speakStartupSalawat(context: Context, isPreview: Boolean = false) {
     val appCtx = context.applicationContext
     val customAudio = File(appCtx.filesDir, "audio/startup_salawat.mp3")
     if (customAudio.exists() && customAudio.length() > 1024L) {
-      playAudioFile(appCtx, customAudio)
+      playAudioFile(appCtx, customAudio, fallbackText = SakinaSpeechTemplates.STARTUP_SALAWAT)
       return
     }
     val phrase =
       if (isPreview) SakinaSpeechTemplates.STARTUP_SALAWAT
       else SakinaSpeechTemplates.pickStartupSalawatPhrase()
-
-    // Play a gentle warm chime before neural Arabic Salawat voice
-    playWarmGoldenPrelude()
-    mainHandler.postDelayed(
-      {
-        speakArabicGentle(
-          context = appCtx,
-          text = phrase,
-          speechRate = 0.86f,
-          pitch = 0.94f,
-          utteranceId = "sakina_startup_salawat",
-          maxDurationMs = 9_500L,
-        )
-      },
-      360L,
+    playBundledRawResource(
+      context = appCtx,
+      rawResId = R.raw.salawat_human,
+      fallbackText = phrase,
+      maxDurationMs = 20_000L,
     )
   }
 
-  private fun playAudioFile(context: Context, file: File) {
+  fun speakDhikrHuman(
+    context: Context,
+    dhikrId: String,
+    text: String,
+    maxDurationMs: Long = 60_000L,
+    onFinished: () -> Unit = {},
+  ) {
+    val appCtx = context.applicationContext
+    val cleanText = text.trim()
+    val source = AzkarHumanAudioCatalog.resolve(dhikrId)
+    if (source == null) {
+      speakArabicGentle(
+        context = appCtx,
+        text = cleanText,
+        maxDurationMs = maxDurationMs.coerceAtMost(35_000L),
+        onFinished = onFinished,
+      )
+      return
+    }
+
+    if (source.kind == HumanAudioKind.BUNDLED_SALAWAT) {
+      playBundledRawResource(
+        context = appCtx,
+        rawResId = R.raw.salawat_human,
+        fallbackText = cleanText,
+        maxDurationMs = maxDurationMs,
+        onFinished = onFinished,
+      )
+      return
+    }
+
+    val cacheDir = File(appCtx.filesDir, "azkar_audio").apply { mkdirs() }
+    val cachedFile = File(cacheDir, "${source.cacheKey}.mp3")
+    if (cachedFile.exists() && cachedFile.length() > 1024L) {
+      playAudioFile(
+        context = appCtx,
+        file = cachedFile,
+        fallbackText = cleanText,
+        maxDurationMs = maxDurationMs,
+        onFinished = onFinished,
+      )
+      return
+    }
+
+    val url = source.url
+    if (url.isNullOrBlank() || !isNetworkAvailable(appCtx)) {
+      speakArabicGentle(
+        context = appCtx,
+        text = cleanText,
+        maxDurationMs = maxDurationMs.coerceAtMost(35_000L),
+        onFinished = onFinished,
+      )
+      return
+    }
+
+    val requestToken = playbackToken.incrementAndGet()
+    mainHandler.post { stopActiveMediaAndTtsOnly(appCtx) }
+
+    Thread(
+      {
+        val partFile = File(cacheDir, "${source.cacheKey}.mp3.part")
+        var downloaded = false
+        try {
+          val req = Request.Builder().url(url).build()
+          val call = httpClient.newCall(req)
+          activeFetchCall = call
+          call.execute().use { resp ->
+            if (!resp.isSuccessful) error("HTTP ${resp.code}")
+            val body = resp.body ?: error("Empty response")
+            body.byteStream().use { input ->
+              FileOutputStream(partFile).use { output ->
+                val buf = ByteArray(8192)
+                var read: Int
+                while (input.read(buf).also { read = it } != -1) {
+                  if (playbackToken.get() != requestToken) return@use
+                  output.write(buf, 0, read)
+                }
+              }
+            }
+          }
+          if (playbackToken.get() == requestToken && partFile.length() > 1024L) {
+            if (!partFile.renameTo(cachedFile)) {
+              partFile.copyTo(cachedFile, overwrite = true)
+              partFile.delete()
+            }
+            downloaded = true
+          }
+        } catch (_: Exception) {
+          // Falls back gracefully to Arabic TTS below
+        } finally {
+          activeFetchCall = null
+          if (!downloaded) {
+            partFile.delete()
+          }
+        }
+
+        if (playbackToken.get() != requestToken) return@Thread
+        if (downloaded && cachedFile.exists() && cachedFile.length() > 1024L) {
+          playAudioFile(
+            context = appCtx,
+            file = cachedFile,
+            fallbackText = cleanText,
+            maxDurationMs = maxDurationMs,
+            expectedToken = requestToken,
+            onFinished = onFinished,
+          )
+        } else {
+          speakArabicGentle(
+            context = appCtx,
+            text = cleanText,
+            maxDurationMs = maxDurationMs.coerceAtMost(35_000L),
+            expectedToken = requestToken,
+            onFinished = onFinished,
+          )
+        }
+      },
+      "sakina-azkar-human-audio",
+    ).apply {
+      isDaemon = true
+      start()
+    }
+  }
+
+  private fun playBundledRawResource(
+    context: Context,
+    rawResId: Int,
+    fallbackText: String,
+    maxDurationMs: Long = 20_000L,
+    onFinished: () -> Unit = {},
+  ) {
+    val token = playbackToken.incrementAndGet()
     mainHandler.post {
-      stopActive()
+      if (playbackToken.get() != token) return@post
+      stopActiveMediaAndTtsOnly(context)
+      val am = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+      val focusReq = requestTransientFocus(am)
+      val completed = AtomicBoolean(false)
+      val finishOnce: () -> Unit = {
+        if (completed.compareAndSet(false, true)) {
+          mainHandler.post {
+            activeTimeoutRunnable?.let { mainHandler.removeCallbacks(it) }
+            activeTimeoutRunnable = null
+            abandonFocus(am, focusReq)
+            onFinished()
+          }
+        }
+      }
+
+      val timeoutRunnable = Runnable {
+        stopActiveMediaAndTtsOnly(context)
+        finishOnce()
+      }
+      activeTimeoutRunnable = timeoutRunnable
+      mainHandler.postDelayed(timeoutRunnable, maxDurationMs.coerceIn(4_000L, 120_000L))
+
+      val started = runCatching {
+        val afd = context.resources.openRawResourceFd(rawResId)
+          ?: error("Missing raw resource $rawResId")
+        val player = MediaPlayer()
+        try {
+          player.setAudioAttributes(
+            AudioAttributes.Builder()
+              .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+              .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+              .build()
+          )
+          player.setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
+        } finally {
+          runCatching { afd.close() }
+        }
+        player.setOnCompletionListener { mp ->
+          runCatching { mp.release() }
+          if (activeMediaPlayer === mp) activeMediaPlayer = null
+          finishOnce()
+        }
+        player.setOnErrorListener { mp, _, _ ->
+          runCatching { mp.release() }
+          if (activeMediaPlayer === mp) activeMediaPlayer = null
+          finishOnce()
+          true
+        }
+        player.prepare()
+        player.start()
+        activeMediaPlayer = player
+        true
+      }.getOrDefault(false)
+
+      if (!started) {
+        activeTimeoutRunnable?.let { mainHandler.removeCallbacks(it) }
+        activeTimeoutRunnable = null
+        abandonFocus(am, focusReq)
+        speakArabicGentle(
+          context = context,
+          text = fallbackText,
+          speechRate = 0.88f,
+          pitch = 0.95f,
+          maxDurationMs = 12_000L,
+          expectedToken = token,
+          onFinished = onFinished,
+        )
+      }
+    }
+  }
+
+  private fun playAudioFile(
+    context: Context,
+    file: File,
+    fallbackText: String,
+    maxDurationMs: Long = 60_000L,
+    expectedToken: Long? = null,
+    onFinished: () -> Unit = {},
+  ) {
+    val token = expectedToken ?: playbackToken.incrementAndGet()
+    mainHandler.post {
+      if (playbackToken.get() != token) return@post
+      stopActiveMediaAndTtsOnly(context)
+      val am = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+      val focusReq = requestTransientFocus(am)
+      val completed = AtomicBoolean(false)
+      val finishOnce: () -> Unit = {
+        if (completed.compareAndSet(false, true)) {
+          mainHandler.post {
+            activeTimeoutRunnable?.let { mainHandler.removeCallbacks(it) }
+            activeTimeoutRunnable = null
+            abandonFocus(am, focusReq)
+            onFinished()
+          }
+        }
+      }
+
+      val timeoutRunnable = Runnable {
+        stopActiveMediaAndTtsOnly(context)
+        finishOnce()
+      }
+      activeTimeoutRunnable = timeoutRunnable
+      mainHandler.postDelayed(timeoutRunnable, maxDurationMs.coerceIn(4_000L, 180_000L))
+
       runCatching {
         val player =
           MediaPlayer().apply {
@@ -100,10 +333,12 @@ object SakinaSpeechPlayer {
             setOnCompletionListener { mp ->
               runCatching { mp.release() }
               if (activeMediaPlayer === mp) activeMediaPlayer = null
+              finishOnce()
             }
             setOnErrorListener { mp, _, _ ->
               runCatching { mp.release() }
               if (activeMediaPlayer === mp) activeMediaPlayer = null
+              finishOnce()
               true
             }
             prepare()
@@ -111,8 +346,44 @@ object SakinaSpeechPlayer {
           }
         activeMediaPlayer = player
       }.onFailure {
-        speakArabicGentle(context, SakinaSpeechTemplates.STARTUP_SALAWAT, speechRate = 0.86f, pitch = 0.94f)
+        activeTimeoutRunnable?.let { mainHandler.removeCallbacks(it) }
+        activeTimeoutRunnable = null
+        abandonFocus(am, focusReq)
+        speakArabicGentle(
+          context = context,
+          text = fallbackText,
+          speechRate = 0.88f,
+          pitch = 0.95f,
+          expectedToken = token,
+          onFinished = onFinished,
+        )
       }
+    }
+  }
+
+  private fun requestTransientFocus(am: AudioManager?): AudioFocusRequest? {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || am == null) return null
+    return AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+      .setAudioAttributes(
+        AudioAttributes.Builder()
+          .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+          .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+          .build()
+      )
+      .build()
+      .also { req ->
+        activeFocusRequest = req
+        runCatching { am.requestAudioFocus(req) }
+      }
+  }
+
+  private fun abandonFocus(am: AudioManager?, focusReq: AudioFocusRequest?) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && am != null) {
+      val req = focusReq ?: activeFocusRequest
+      req?.let { runCatching { am.abandonAudioFocusRequest(it) } }
+    }
+    if (focusReq == null || activeFocusRequest === focusReq) {
+      activeFocusRequest = null
     }
   }
 
@@ -123,6 +394,7 @@ object SakinaSpeechPlayer {
     pitch: Float = 0.96f,
     utteranceId: String = "sakina_gentle_tts",
     maxDurationMs: Long = 8_500L,
+    expectedToken: Long? = null,
     onFinished: () -> Unit = {},
   ) {
     val appCtx = context.applicationContext
@@ -131,28 +403,14 @@ object SakinaSpeechPlayer {
       onFinished()
       return
     }
+    val token = expectedToken ?: playbackToken.incrementAndGet()
 
     mainHandler.post {
-      stopActive()
+      if (playbackToken.get() != token) return@post
+      stopActiveMediaAndTtsOnly(appCtx)
 
       val am = appCtx.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
-      val focusReq =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && am != null) {
-          AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
-            .setAudioAttributes(
-              AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
-                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                .build()
-            )
-            .build()
-            .also { req ->
-              activeFocusRequest = req
-              runCatching { am.requestAudioFocus(req) }
-            }
-        } else {
-          null
-        }
+      val focusReq = requestTransientFocus(am)
 
       val released = AtomicBoolean(false)
       val releaseAll: () -> Unit = {
@@ -165,10 +423,7 @@ object SakinaSpeechPlayer {
               runCatching { shutdown() }
             }
             activeTts = null
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && am != null) {
-              focusReq?.let { runCatching { am.abandonAudioFocusRequest(it) } }
-            }
-            activeFocusRequest = null
+            abandonFocus(am, focusReq)
             onFinished()
           }
         }
@@ -273,82 +528,16 @@ object SakinaSpeechPlayer {
     return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
   }
 
-  private fun playWarmGoldenPrelude() {
-    Thread(
-      {
-        runCatching {
-          val sampleRate = 22050
-          val durationSec = 0.72
-          val sampleCount = (sampleRate * durationSec).toInt()
-          val pcm = ShortArray(sampleCount)
-          // D4 (293.66 Hz), A4 (440 Hz), D5 (587.33 Hz) warm spiritual chime chord
-          val f1 = 293.66
-          val f2 = 440.0
-          val f3 = 587.33
-          val twoPi = 2.0 * PI
-          for (i in 0 until sampleCount) {
-            val t = i.toDouble() / sampleRate
-            val attack = (t / 0.035).coerceIn(0.0, 1.0)
-            val decay = exp(-t * 4.2)
-            val env = attack * decay
-            val wave =
-              0.46 * sin(twoPi * f1 * t) +
-                0.34 * sin(twoPi * f2 * (t - 0.03).coerceAtLeast(0.0)) +
-                0.20 * sin(twoPi * f3 * (t - 0.06).coerceAtLeast(0.0))
-            pcm[i] = (wave * env * 11_000.0).roundToInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
-          }
-          val minBuf =
-            AudioTrack.getMinBufferSize(
-              sampleRate,
-              AudioFormat.CHANNEL_OUT_MONO,
-              AudioFormat.ENCODING_PCM_16BIT,
-            ).coerceAtLeast(pcm.size * 2)
-          val track =
-            AudioTrack.Builder()
-              .setAudioAttributes(
-                AudioAttributes.Builder()
-                  .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
-                  .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                  .build()
-              )
-              .setAudioFormat(
-                AudioFormat.Builder()
-                  .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                  .setSampleRate(sampleRate)
-                  .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                  .build()
-              )
-              .setBufferSizeInBytes(minBuf)
-              .setTransferMode(AudioTrack.MODE_STATIC)
-              .build()
-          track.write(pcm, 0, pcm.size)
-          track.play()
-          Thread.sleep(780L)
-          runCatching {
-            track.stop()
-            track.release()
-          }
-        }
-      },
-      "sakina-salawat-chime",
-    ).apply {
-      isDaemon = true
-      start()
-    }
-  }
-
   fun stopSpeaking(context: Context? = null) {
+    playbackToken.incrementAndGet()
+    runCatching { activeFetchCall?.cancel() }
+    activeFetchCall = null
     mainHandler.post {
-      stopActive()
-      val am = context?.applicationContext?.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
-      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && am != null) {
-        activeFocusRequest?.let { runCatching { am.abandonAudioFocusRequest(it) } }
-      }
-      activeFocusRequest = null
+      stopActiveMediaAndTtsOnly(context)
     }
   }
 
-  private fun stopActive() {
+  private fun stopActiveMediaAndTtsOnly(context: Context? = null) {
     activeTimeoutRunnable?.let { mainHandler.removeCallbacks(it) }
     activeTimeoutRunnable = null
     activeMediaPlayer?.run {
@@ -363,6 +552,8 @@ object SakinaSpeechPlayer {
       runCatching { shutdown() }
     }
     activeTts = null
+    val am = context?.applicationContext?.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+    abandonFocus(am, null)
   }
 
   private fun playSoftChimeFallback() {

@@ -239,3 +239,4 @@ fun Modifier.sakinaSoftPulse(
     )
   this.scale(scale)
 }
+

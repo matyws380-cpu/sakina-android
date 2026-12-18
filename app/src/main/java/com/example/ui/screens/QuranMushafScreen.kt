@@ -115,6 +115,7 @@ fun QuranMushafScreen(
   onOpenPage: (Int) -> Unit = {},
   onSyncSwipedPage: (Int) -> Unit = onOpenPage,
   onLoadPageVerses: suspend (Int) -> List<QuranVerse> = { emptyList() },
+  onLoadSurahVerses: suspend (Int) -> List<QuranVerse> = { emptyList() },
   onOpenSearch: () -> Unit = {},
   onOpenAyah: (Int, Int) -> Unit = { surah, verse ->
     onOpenPage(QuranMushafIndex.findPageForVerse(surah, verse))
@@ -173,7 +174,9 @@ fun QuranMushafScreen(
       onNavigatePage = onOpenPage,
       onSyncSwipedPage = onSyncSwipedPage,
       onLoadPageVerses = onLoadPageVerses,
+      onLoadSurahVerses = onLoadSurahVerses,
       onOpenSearch = onOpenSearch,
+      onOpenAyah = onOpenAyah,
       onOpenTafsir = onOpenTafsir,
       onCloseTafsir = onCloseTafsir,
       onSwitchTafsirSource = onSwitchTafsirSource,

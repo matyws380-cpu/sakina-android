@@ -64,6 +64,15 @@ interface Mp3QuranApi {
 
   @GET("api/v3/reciters")
   suspend fun getReciters(@Query("language") language: String = "ar"): RecitersResponse
+
+  @GET("api/v3/ayat_timing")
+  suspend fun getAyahTimingsRaw(
+    @Query("surah") surah: Int,
+    @Query("read") readId: Int,
+  ): okhttp3.ResponseBody
+
+  @GET("api/v3/ayat_timing/reads")
+  suspend fun getAyahTimingReadsRaw(): okhttp3.ResponseBody
 }
 
 data class QuranComTafsirResponse(
